@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class CustomerBase(BaseModel):
     full_name: Optional[str] = Field(None, description="Customer full name")
-    email: str = Field(..., description="Customer email address")
+    email: Optional[str] = Field(None, description="Customer email address")
     phone_number: Optional[str] = Field(None, description="Mobile number")
     role: str = Field("User", description="Account role")
     is_active: bool = Field(True, description="Account active status")

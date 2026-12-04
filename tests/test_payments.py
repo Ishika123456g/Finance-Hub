@@ -5,6 +5,7 @@ from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 
 from app.core.database import Base, get_db
+from app.core.security import create_access_token
 from app.models.user import User
 from app.models.user_bank_account import UserBankAccount
 from app.models.beneficiary import Beneficiary
@@ -74,40 +75,44 @@ def test_payment_and_transfer_lifecycle(client):
     db.refresh(account)
     user_id = user.id
     account_id = account.id
+    token = create_access_token(
+        subject=user.email,
+        extra_claims={"user_id": user.id, "role": user.role, "full_name": user.full_name},
+    )
+    headers = {"Authorization": f"Bearer {token}"}
     db.close()
 
     # 3. Test GET /api/payments/beneficiaries (must be 0 by default for new user)
-    res_bens = client.get(f"/api/payments/beneficiaries?user_id={user_id}")
+    res_bens = client.get("/api/payments/beneficiaries", headers=headers)
     assert res_bens.status_code == 200
     bens = res_bens.json()
     assert len(bens) == 0, "New registered user must start with 0 beneficiaries (dynamic)"
 
-    # 4. Test POST /api/payments/beneficiaries (dynamically add payee)
-    res_add_ben = client.post("/api/payments/beneficiaries", json={
-        "user_id": user_id,
-        "name": "Kelechi Iheanacho",
+    # 4. Test POST /api/payments/beneficiaries (dynamically add verified payee)
+    res_add_ben = client.post("/api/payments/beneficiaries", headers=headers, json={
+        "name": "Folasade Adebayo",
         "bank_name": "First Bank",
-        "account_number": "3019283746",
+        "account_number": "2012345678",
     })
     assert res_add_ben.status_code == 200
     new_ben = res_add_ben.json()
-    assert new_ben["name"] == "Kelechi Iheanacho"
-    assert new_ben["initials"] == "KI"
+    assert new_ben["name"] == "Folasade Adebayo"
+    assert new_ben["initials"] == "FA"
+    assert new_ben["verified"] is True
     beneficiary_id = new_ben["id"]
 
     # Verify list now has 1 beneficiary
-    res_bens2 = client.get(f"/api/payments/beneficiaries?user_id={user_id}")
+    res_bens2 = client.get("/api/payments/beneficiaries", headers=headers)
     assert len(res_bens2.json()) == 1
 
     # 5. Test POST /api/payments/send - Successful simulated transfer
     transfer_payload = {
-        "user_id": user_id,
         "from_account_id": account_id,
         "beneficiary_id": beneficiary_id,
         "amount": 50000.00,
         "note": "Rent contribution test",
     }
-    res_send = client.post("/api/payments/send", json=transfer_payload)
+    res_send = client.post("/api/payments/send", headers=headers, json=transfer_payload)
     assert res_send.status_code == 200
     send_data = res_send.json()
     assert send_data["success"] is True
@@ -117,8 +122,7 @@ def test_payment_and_transfer_lifecycle(client):
     assert send_data["transfer"]["reference"].startswith("TRF-")
 
     # 6. Test POST /api/payments/send - Insufficient balance (balance is now 400,000; attempt to send 500,000)
-    res_insufficient = client.post("/api/payments/send", json={
-        "user_id": user_id,
+    res_insufficient = client.post("/api/payments/send", headers=headers, json={
         "from_account_id": account_id,
         "beneficiary_id": beneficiary_id,
         "amount": 500000.00,
@@ -128,7 +132,7 @@ def test_payment_and_transfer_lifecycle(client):
     assert "Insufficient balance" in res_insufficient.json()["detail"]
 
     # 7. Test GET /api/payments/transfers
-    res_transfers = client.get(f"/api/payments/transfers?user_id={user_id}")
+    res_transfers = client.get("/api/payments/transfers", headers=headers)
     assert res_transfers.status_code == 200
     history = res_transfers.json()
     assert history["status"] == "success"

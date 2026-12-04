@@ -18,7 +18,7 @@ class InstitutionBase(BaseModel):
     status: str = Field("Healthy", description="Customer-facing status: Healthy, Degraded, Maintenance, Suspended")
     is_active: bool = Field(True, description="Whether institution connector is active") 
 
-
+ 
 class InstitutionCreate(InstitutionBase):
     pass
 
@@ -45,7 +45,7 @@ class InstitutionResponse(InstitutionBase):
 class InstitutionStatsResponse(BaseModel):  
     total_institutions: int
     live_count: int
-    maintenance_count: int  
+    maintenance_count: int    
     degraded_count: int
     avg_success_rate: float
     total_linked_accounts: int
@@ -66,9 +66,9 @@ class LinkAccountRequest(BaseModel):
     account_name: Optional[str] = Field(None, description="Account holder name or nickname")
     account_type: Optional[str] = Field("savings", description="Account type: savings, current, wallet")
     balance: Optional[float] = Field(0.0, ge=0.0, description="Opening account balance")
-    currency: Optional[str] = Field("NGN", description="Currency code, e.g. NGN, USD")
+    currency: Optional[str] = Field("NGN", description="Currency code, e.g. NGN, USD") 
     scope: Optional[str] = Field("Accounts, balances, transactions", description="Data sharing consent scope")
-
+ 
 
 class LinkAccountResponse(BaseModel):
     success: bool = True
@@ -78,7 +78,7 @@ class LinkAccountResponse(BaseModel):
     user_id: int 
     institution_id: Optional[int] = None
     institution_name: str 
-    account_number: Optional[str] = None
+    account_number: Optional[str] = None 
     account_name: Optional[str] = None 
     account_type: str = "savings"
     balance: float = 0.0

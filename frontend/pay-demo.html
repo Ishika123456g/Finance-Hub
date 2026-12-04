@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MoneyHub Pay Demo (Simulated)</title>
+  <style>
+    :root {
+      --bg: #0e1514;
+      --surf: #162120;
+      --surf2: #1c2b29;
+      --brand: #4cc2ac;
+      --ink: #e6efed;
+      --mute: #97a8a4;
+      --line: #253634;
+      --ok: #6fd48f;
+      --warn: #f0b35a;
+      --err: #f07178;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font);
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .app { width: 100%; max-width: 780px; }
+    .sim-banner {
+      background: rgba(240, 179, 90, 0.14);
+      border: 1px solid var(--warn);
+      color: var(--warn);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 13px;
+      text-align: center;
+      margin-bottom: 16px;
+      letter-spacing: 0.4px;
+    }
+    .card {
+      background: var(--surf);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    h2 { font-size: 16px; margin-bottom: 12px; color: var(--brand); }
+    p.sub { color: var(--mute); font-size: 13px; margin-bottom: 12px; }
+    label { display: block; font-size: 12px; color: var(--mute); margin: 10px 0 4px; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 14px;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1; min-width: 160px; }
+    .btn {
+      background: var(--brand);
+      color: #06211c;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 14px;
+      margin-top: 12px;
+    }
+    .btn.sec {
+      background: var(--surf2);
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    .btn.warn { background: var(--warn); color: #241604; }
+    .btn.err { background: var(--err); color: #260709; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab {
+      background: var(--surf);
+      border: 1px solid var(--line);
+      color: var(--mute);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .tab.active {
+      border-color: var(--brand);
+      color: var(--brand);
+      background: rgba(76, 194, 172, 0.12);
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--line);
+    }
+    .pill.ok { color: var(--ok); border-color: var(--ok); }
+    .pill.warn { color: var(--warn); border-color: var(--warn); }
+    .pill.err { color: var(--err); border-color: var(--err); }
+    .box {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+    .checkbox-row input { width: auto; }
+    .hidden { display: none !important; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surf);
+      border: 1px solid var(--brand);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .item-row:last-child { border-bottom: none; }
+    .msg { margin-top: 10px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="sim-banner">SIMULATED - no real funds move (MoneyHub Nigerian Pay Demo)</div>
+
+    <!-- LOGIN SCREEN -->
+    <div id="loginCard" class="card">
+      <h1>MoneyHub Pay Demo · Sign In</h1>
+      <p class="sub">Run <code>python scripts/seed_demo.py</code> first, then sign in with demo phone <b>08012345678</b> and PIN <b>1234</b>.</p>
+      <div class="row">
+        <div>
+          <label>Phone Number</label>
+          <input id="loginPhone" value="08012345678" />
+        </div>
+        <div>
+          <label>4-Digit PIN</label>
+          <input id="loginPin" type="password" value="1234" maxlength="4" />
+        </div>
+      </div>
+      <button class="btn" onclick="doLogin()">Log in with Demo PIN</button>
+      <div id="loginMsg" class="msg"></div>
+    </div>
+
+    <!-- MAIN WORKSPACE -->
+    <div id="workspace" class="hidden">
+      <div class="card">
+        <div class="row" style="align-items:center;">
+          <div>
+            <h1 id="welcomeHeading">Welcome</h1>
+            <p class="sub" id="accountsSummary">Loading accounts...</p>
+          </div>
+          <div style="text-align:right; flex:0;">
+            <button class="btn sec" style="margin-top:0;" onclick="refreshAll()">Refresh</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" onclick="showTab('person', this)">Send to Person</button>
+        <button class="tab" onclick="showTab('own', this)">Between My Accounts</button>
+        <button class="tab" onclick="showTab('history', this)">Payments &amp; Resume</button>
+        <button class="tab" onclick="showTab('utilities', this)">Utilities</button>
+      </div>
+
+      <!-- TAB 1: SEND TO PERSON -->
+      <div id="tab-person" class="card">
+        <h2>Send Money (Simulated Bank Authorisation)</h2>
+        <label>From Account</label>
+        <select id="personFromAccount"></select>
+
+        <label>Saved Beneficiary (or choose "New Beneficiary")</label>
+        <select id="beneficiarySelect" onchange="toggleNewBen()"></select>
+
+        <div id="newBenFields" class="box hidden">
+          <div class="row">
+            <div>
+              <label>Account Number (10 digits, e.g. 0123456789, 0987654321)</label>
+              <input id="newBenAcct" placeholder="0123456789" maxlength="10" />
+            </div>
+            <div>
+              <label>Intended Name</label>
+              <input id="newBenName" placeholder="NGOZI CHINWE OKAFOR" />
+            </div>
+          </div>
+          <label>Bank Name</label>
+          <input id="newBenBank" value="Access Bank" />
+          <div class="row" style="align-items:center;">
+            <button class="btn sec" type="button" onclick="checkName()">Check Name (Simulated Lookup)</button>
+            <div id="nameCheckResult" class="msg"></div>
+          </div>
+          <div class="checkbox-row">
+            <input type="checkbox" id="saveBenCheck" />
+            <label for="saveBenCheck" style="margin:0;">Save beneficiary after authorisation</label>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Amount (NGN)</label>
+            <input id="personAmount" type="number" value="25000" min="1" />
+          </div>
+          <div>
+            <label>Narration</label>
+            <input id="personNarration" placeholder="Lunch / Invoice" />
+          </div>
+        </div>
+
+        <div class="checkbox-row">
+          <input type="checkbox" id="urgentCheck" />
+          <label for="urgentCheck" style="margin:0;">Someone is rushing me (triggers simulated scam-warning nudge)</label>
+        </div>
+
+        <button class="btn" type="button" onclick="reviewPersonPayment()">Review Payment</button>
+        <div id="reviewBox" class="box hidden"></div>
+        <div id="personMsg" class="msg"></div>
+      </div>
+
+      <!-- TAB 2: OWN TRANSFER -->
+      <div id="tab-own" class="card hidden">
+        <h2>Move Money Between My Accounts</h2>
+        <div class="row">
+          <div>
+            <label>From Account</label>
+            <select id="ownFromAccount"></select>
+          </div>
+          <div>
+            <label>To Account</label>
+            <select id="ownToAccount"></select>
+          </div>
+        </div>
+        <label>Amount (NGN)</label>
+        <input id="ownAmount" type="number" value="10000" min="1" />
+        <label>Narration</label>
+        <input id="ownNarration" value="Own account rebalance" />
+        <button class="btn" type="button" onclick="initiateOwnPayment()">Initiate Own Transfer</button>
+        <div id="ownMsg" class="msg"></div>
+      </div>
+
+      <!-- TAB 3: HISTORY & RESUME -->
+      <div id="tab-history" class="card hidden">
+        <h2>Payment History (with Resume / Cancel)</h2>
+        <div id="paymentsList">Loading...</div>
+      </div>
+
+      <!-- TAB 4: UTILITIES -->
+      <div id="tab-utilities" class="card hidden">
+        <h2>Pay Utilities (PIN Authorised · Simulated Biller)</h2>
+        <div class="row">
+          <div>
+            <label>Utility Type</label>
+            <select id="utilType" onchange="renderUtilFields()">
+              <option value="airtime">Airtime</option>
+              <option value="data">Data Bundle</option>
+              <option value="electricity">Electricity (returns simulated token)</option>
+              <option value="cable">Cable TV</option>
+            </select>
+          </div>
+          <div>
+            <label>From Account</label>
+            <select id="utilAccount"></select>
+          </div>
+        </div>
+        <div id="utilDynamicFields"></div>
+        <label>Your 4-Digit PIN (authorises utility purchase)</label>
+        <input id="utilPin" type="password" value="1234" maxlength="4" />
+        <button class="btn" type="button" onclick="buyUtility()">Pay Utility</button>
+        <div id="utilMsg" class="msg"></div>
+        <h2 style="margin-top:18px;">Recent Utility Purchases</h2>
+        <div id="utilHistory">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIMULATED BANK AUTHORISATION MODAL -->
+  <div id="bankModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="sim-banner" style="margin-bottom:12px;">SIMULATED BANK AUTHORISATION - no real funds move</div>
+      <h2 id="bankModalTitle">Authorise Payment</h2>
+      <p class="sub" id="bankModalDesc"></p>
+      <p class="sub">Enter any 6-digit code (e.g. <b>123456</b>) to authorise, or <b>000000</b> to simulate a wrong code (3 tries locks/declines).</p>
+      <label>6-Digit Bank Code</label>
+      <input id="bankAuthCode" value="123456" maxlength="6" />
+      <div class="row">
+        <button class="btn" type="button" onclick="submitBankAuth()">Authorise</button>
+        <button class="btn err" type="button" onclick="declineBankAuth()">Decline</button>
+        <button class="btn sec" type="button" onclick="closeBankModal()">Close</button>
+      </div>
+      <div id="bankModalMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    let token = "";
+    let currentUser = null;
+    let accounts = [];
+    let beneficiaries = [];
+    let catalog = null;
+    let activeRef = "";
+
+    async function api(path, opts = {}) {
+      const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+      if (token) headers["Authorization"] = "Bearer " + token;
+      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || ("HTTP " + res.status));
+      return data;
+    }
+
+    async function doLogin() {
+      const phone = document.getElementById("loginPhone").value.trim();
+      const pin = document.getElementById("loginPin").value.trim();
+      const msg = document.getElementById("loginMsg");
+      msg.textContent = "Signing in...";
+      try {
+        const res = await api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ phone_number: phone, pin })
+        });
+        token = res.access_token;
+        currentUser = res.user;
+        document.getElementById("loginCard").classList.add("hidden");
+        document.getElementById("workspace").classList.remove("hidden");
+        document.getElementById("welcomeHeading").textContent = "Welcome, " + (currentUser.full_name || "Demo User");
+        await refreshAll();
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function refreshAll() {
+      const acctData = await api("/api/mono/users/" + currentUser.id + "/accounts");
+      accounts = acctData.accounts || [];
+      beneficiaries = await api("/api/payments/beneficiaries");
+      catalog = await api("/api/utilities/catalog");
+
+      document.getElementById("accountsSummary").textContent =
+        accounts.map(a => `${a.bank_name} (••${(a.account_number || "").slice(-4)}): ₦${Number(a.balance).toLocaleString("en-NG", {minimumFractionDigits:2})}`).join("  |  ");
+
+      const acctOpts = accounts.map(a => `<option value="${a.id}">${a.bank_name} (₦${Number(a.balance).toLocaleString()})</option>`).join("");
+      ["personFromAccount", "ownFromAccount", "ownToAccount", "utilAccount"].forEach(id => {
+        document.getElementById(id).innerHTML = acctOpts;
+      });
+      if (accounts.length > 1) document.getElementById("ownToAccount").selectedIndex = 1;
+
+      const benOpts = beneficiaries.map(b => `<option value="${b.id}">${b.name} · ${b.bank_name} (${b.account_number})</option>`).join("")
+        + `<option value="__new__">+ New Beneficiary</option>`;
+      document.getElementById("beneficiarySelect").innerHTML = benOpts;
+      toggleNewBen();
+      renderUtilFields();
+      await loadHistory();
+      await loadUtilHistory();
+    }
+
+    function showTab(name, btn) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      btn.classList.add("active");
+      ["person", "own", "history", "utilities"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+      });
+    }
+
+    function toggleNewBen() {
+      const val = document.getElementById("beneficiarySelect").value;
+      document.getElementById("newBenFields").classList.toggle("hidden", val !== "__new__");
+    }
+
+    async function checkName() {
+      const out = document.getElementById("nameCheckResult");
+      try {
+        const res = await api("/api/payments/verify-account", {
+          method: "POST",
+          body: JSON.stringify({
+            account_number: document.getElementById("newBenAcct").value.trim(),
+            name: document.getElementById("newBenName").value.trim()
+          })
+        });
+        out.style.color = res.match ? "var(--ok)" : "var(--warn)";
+        out.textContent = (res.registered_name ? res.registered_name + " — " : "") + res.message;
+      } catch (e) {
+        out.style.color = "var(--err)";
+        out.textContent = e.message;
+      }
+    }
+
+    function buildPersonPayload() {
+      const sel = document.getElementById("beneficiarySelect").value;
+      const base = {
+        from_account_id: Number(document.getElementById("personFromAccount").value),
+        kind: "person",
+        amount: Number(document.getElementById("personAmount").value),
+        narration: document.getElementById("personNarration").value.trim(),
+        urgent: document.getElementById("urgentCheck").checked
+      };
+      if (sel !== "__new__") {
+        base.beneficiary_id = Number(sel);
+      } else {
+        base.beneficiary_account = document.getElementById("newBenAcct").value.trim();
+        base.beneficiary_name = document.getElementById("newBenName").value.trim();
+        base.beneficiary_bank = document.getElementById("newBenBank").value.trim();
+        base.save_beneficiary = document.getElementById("saveBenCheck").checked;
+      }
+      return base;
+    }
+
+    async function reviewPersonPayment() {
+      const box = document.getElementById("reviewBox");
+      const msg = document.getElementById("personMsg");
+      msg.textContent = "";
+      try {
+        const res = await api("/api/payments/review", {
+          method: "POST",
+          body: JSON.stringify(buildPersonPayload())
+        });
+        const lvl = res.risk.level;
+        const cls = lvl === "stop" ? "err" : (lvl === "caution" ? "warn" : "ok");
+        box.classList.remove("hidden");
+        box.innerHTML = `
+          <div><b>Review (SIMULATED - no real funds move):</b></div>
+          <div>From: ${res.from.bank_name} → To: ${res.to.name} (${res.to.account_number})</div>
+          <div>Amount: ₦${Number(res.amount).toLocaleString()} · Demo Fee: ₦${Number(res.fee).toFixed(2)}</div>
+          <div style="margin-top:6px;">Risk level: <span class="pill ${cls}">${lvl.toUpperCase()}</span></div>
+          ${res.risk.warnings.length ? `<ul style="margin:6px 0 0 18px; color:var(--warn);">${res.risk.warnings.map(w => `<li>${w}</li>`).join("")}</ul>` : ""}
+          <button class="btn" type="button" onclick="initiatePersonPayment()">Continue to Simulated Bank</button>
+        `;
+      } catch (e) {
+        box.classList.add("hidden");
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function initiatePersonPayment() {
+      const msg = document.getElementById("personMsg");
+      try {
+        const res = await api("/api/payments/initiate", {
+          method: "POST",
+          body: JSON.stringify(buildPersonPayload())
+        });
+        document.getElementById("reviewBox").classList.add("hidden");
+        await loadHistory();
+        openBankModal(res.payment.reference, `${res.bank_session.bank_name} · ₦${Number(res.payment.amount).toLocaleString()}`);
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function initiateOwnPayment() {
+      const msg = document.getElementById("ownMsg");
+      msg.textContent = "";
+      try {
+        const res = await api("/api/payments/initiate", {
+          method: "POST",
+          body: JSON.stringify({
+            kind: "own",
+            from_account_id: Number(document.getElementById("ownFromAccount").value),
+            dest_account_id: Number(document.getElementById("ownToAccount").value),
+            amount: Number(document.getElementById("ownAmount").value),
+            narration: document.getElementById("ownNarration").value.trim()
+          })
+        });
+        await loadHistory();
+        openBankModal(res.payment.reference, `Own Account Transfer · ₦${Number(res.payment.amount).toLocaleString()}`);
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    function openBankModal(ref, desc) {
+      activeRef = ref;
+      document.getElementById("bankModalTitle").textContent = "Authorise " + ref;
+      document.getElementById("bankModalDesc").textContent = desc;
+      document.getElementById("bankModalMsg").textContent = "";
+      document.getElementById("bankModal").classList.remove("hidden");
+    }
+
+    function closeBankModal() {
+      document.getElementById("bankModal").classList.add("hidden");
+    }
+
+    async function submitBankAuth() {
+      const msg = document.getElementById("bankModalMsg");
+      try {
+        const res = await api(`/api/payments/${activeRef}/authorise`, {
+          method: "POST",
+          body: JSON.stringify({ code: document.getElementById("bankAuthCode").value.trim() })
+        });
+        msg.style.color = res.success ? "var(--ok)" : "var(--err)";
+        msg.textContent = res.message;
+        await refreshAll();
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+        await loadHistory();
+      }
+    }
+
+    async function declineBankAuth() {
+      const msg = document.getElementById("bankModalMsg");
+      try {
+        const res = await api(`/api/payments/${activeRef}/decline`, { method: "POST" });
+        msg.style.color = "var(--warn)";
+        msg.textContent = res.message;
+        await refreshAll();
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function cancelPayment(ref) {
+      await api(`/api/payments/${ref}/cancel`, { method: "POST" });
+      await refreshAll();
+    }
+
+    async function loadHistory() {
+      const items = await api("/api/payments");
+      const el = document.getElementById("paymentsList");
+      if (!items.length) {
+        el.innerHTML = "<p class='sub'>No payments yet.</p>";
+        return;
+      }
+      el.innerHTML = items.map(p => `
+        <div class="item-row">
+          <div>
+            <b>${p.reference}</b> · ${p.beneficiary_name} (${p.kind})<br>
+            <span style="color:var(--mute);">${p.formatted_amount} · ${p.status}${p.reason ? " (" + p.reason + ")" : ""}</span>
+          </div>
+          <div>
+            ${p.can_resume ? `<button class="btn warn" style="margin:0 4px 0 0; padding:6px 10px;" onclick="openBankModal('${p.reference}', '${p.beneficiary_name} · ${p.formatted_amount}')">Resume</button>` : ""}
+            ${p.can_resume ? `<button class="btn sec" style="margin:0; padding:6px 10px;" onclick="cancelPayment('${p.reference}')">Cancel</button>` : ""}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderUtilFields() {
+      if (!catalog) return;
+      const t = document.getElementById("utilType").value;
+      const box = document.getElementById("utilDynamicFields");
+      const netOpts = catalog.networks.map(n => `<option value="${n}">${n}</option>`).join("");
+      if (t === "airtime") {
+        box.innerHTML = `
+          <div class="row">
+            <div><label>Network</label><select id="uNet">${netOpts}</select></div>
+            <div><label>Phone (11 digits)</label><input id="uPhone" value="08012345678" /></div>
+          </div>
+          <label>Amount (50 - 50,000)</label><input id="uAmt" type="number" value="500" />
+        `;
+      } else if (t === "data") {
+        const bOpts = Object.entries(catalog.data_bundles).map(([k, v]) => `<option value="${k}">${k} (₦${v})</option>`).join("");
+        box.innerHTML = `
+          <div class="row">
+            <div><label>Network</label><select id="uNet">${netOpts}</select></div>
+            <div><label>Phone (11 digits)</label><input id="uPhone" value="08012345678" /></div>
+          </div>
+          <label>Bundle</label><select id="uBundle">${bOpts}</select>
+        `;
+      } else if (t === "electricity") {
+        const mOpts = catalog.meter_types.map(m => `<option value="${m}">${m}</option>`).join("");
+        box.innerHTML = `
+          <div class="row">
+            <div><label>Meter Type</label><select id="uMeterType">${mOpts}</select></div>
+            <div><label>Meter Number (11-13 digits)</label><input id="uMeter" value="12345678901" /></div>
+          </div>
+          <label>Amount (500 - 500,000)</label><input id="uAmt" type="number" value="5000" />
+        `;
+      } else if (t === "cable") {
+        const pOpts = Object.entries(catalog.tv_plans).map(([k, v]) => `<option value="${k}">${k} (₦${v})</option>`).join("");
+        box.innerHTML = `
+          <div class="row">
+            <div><label>Plan</label><select id="uPlan">${pOpts}</select></div>
+            <div><label>Decoder Number (10 digits)</label><input id="uDecoder" value="1234567890" /></div>
+          </div>
+        `;
+      }
+    }
+
+    async function buyUtility() {
+      const t = document.getElementById("utilType").value;
+      const payload = {
+        type: t,
+        account_id: Number(document.getElementById("utilAccount").value),
+        pin: document.getElementById("utilPin").value.trim()
+      };
+      if (t === "airtime") {
+        payload.network = document.getElementById("uNet").value;
+        payload.phone = document.getElementById("uPhone").value.trim();
+        payload.amount = Number(document.getElementById("uAmt").value);
+      } else if (t === "data") {
+        payload.network = document.getElementById("uNet").value;
+        payload.phone = document.getElementById("uPhone").value.trim();
+        payload.bundle = document.getElementById("uBundle").value;
+      } else if (t === "electricity") {
+        payload.meter_type = document.getElementById("uMeterType").value;
+        payload.meter_number = document.getElementById("uMeter").value.trim();
+        payload.amount = Number(document.getElementById("uAmt").value);
+      } else if (t === "cable") {
+        payload.plan = document.getElementById("uPlan").value;
+        payload.decoder_number = document.getElementById("uDecoder").value.trim();
+      }
+      const msg = document.getElementById("utilMsg");
+      try {
+        const res = await api("/api/utilities/purchase", { method: "POST", body: JSON.stringify(payload) });
+        msg.style.color = "var(--ok)";
+        msg.textContent = res.message + (res.purchase.token ? " Token: " + res.purchase.token : "");
+        await refreshAll();
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function loadUtilHistory() {
+      const items = await api("/api/utilities/history?limit=5");
+      const el = document.getElementById("utilHistory");
+      if (!items.length) {
+        el.innerHTML = "<p class='sub'>No utility purchases yet.</p>";
+        return;
+      }
+      el.innerHTML = items.map(u => `
+        <div class="item-row">
+          <div><b>${u.reference}</b> · ${u.item} (${u.target})</div>
+          <div>${u.formatted_amount}${u.token ? ` · Token: <code>${u.token}</code>` : ""}</div>
+        </div>
+      `).join("");
+    }
+  </script>
+</body>
+</html>
+

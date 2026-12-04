@@ -16,7 +16,7 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 
 app = FastAPI(
     title="FinanceHub API",
-    description="Multi-banking aggregation, intelligence, decisions, and administrative platform.",
+    description="Multi-banking aggregation, intelligence, decisions, and administrative platform.", 
     version="1.0.0", 
     docs_url="/docs", 
     redoc_url="/redoc",
@@ -24,7 +24,7 @@ app = FastAPI(
 
 # CORS Middleware configuration
 app.add_middleware(
-    CORSMiddleware,
+    CORSMiddleware, 
     allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
@@ -32,7 +32,7 @@ app.add_middleware(
 ) 
     
 # Mount static frontend directory if it exists 
-if FRONTEND_DIR.exists(): 
+if FRONTEND_DIR.exists():  
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
     if (FRONTEND_DIR / "assets").exists():
         app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR / "assets")), name="assets")
@@ -114,6 +114,20 @@ def serve_mono_connect():
     return FileResponse(str(FRONTEND_DIR / "mono-connect.html"))
 
 
+@app.get("/pay-demo", include_in_schema=False)
+@app.get("/pay-demo.html", include_in_schema=False)
+def serve_pay_demo():
+    """Serves the Interactive Simulated Pay Demo page."""
+    return FileResponse(str(FRONTEND_DIR / "pay-demo.html"))
+
+
+@app.get("/app-demo", include_in_schema=False)
+@app.get("/app-demo.html", include_in_schema=False)
+def serve_app_demo():
+    """Serves the End-to-End Mobile App Simulator & API Reference page."""
+    return FileResponse(str(FRONTEND_DIR / "app-demo.html"))
+
+
 
  
 from app.core.database import Base, engine
@@ -128,6 +142,7 @@ from app.routers import (
     user_institution_router,
     mono_router,
     payment_router,
+    utility_router,
 )   
     
 
@@ -142,15 +157,34 @@ app.include_router(public_consent_router)
 app.include_router(user_institution_router)  
 app.include_router(mono_router)
 app.include_router(payment_router)
+app.include_router(utility_router)
 
 
 
 
 @app.on_event("startup")
 def startup_event():
-    """Ensure database tables are created on app startup."""
+    """Ensure database tables and incremental columns are created on app startup."""
     try:
-        Base.metadata.create_all(bind=engine) 
+        Base.metadata.create_all(bind=engine)
+        if engine.dialect.name == "postgresql":
+            from sqlalchemy import text
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS device_id VARCHAR(255)"))
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_device_id ON users (device_id)"))
+                conn.execute(text("ALTER TABLE users ALTER COLUMN email DROP NOT NULL"))
+                conn.execute(text("ALTER TABLE beneficiaries ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE"))
+                conn.execute(text("ALTER TABLE beneficiaries ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'person'"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS dest_account_id INTEGER REFERENCES user_bank_accounts(id) ON DELETE SET NULL"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS beneficiary_name VARCHAR(255)"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS beneficiary_bank VARCHAR(150)"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS beneficiary_account VARCHAR(50)"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS save_beneficiary BOOLEAN NOT NULL DEFAULT FALSE"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS tries INTEGER NOT NULL DEFAULT 0"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS reason VARCHAR(255)"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ"))
+                conn.execute(text("ALTER TABLE transfers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()"))
     except Exception as e:
         print(f"Startup DB init notice: {e}")
 

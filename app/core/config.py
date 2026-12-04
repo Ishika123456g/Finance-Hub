@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     # Application Info
-    PROJECT_NAME: str = "FinanceHub"
+    PROJECT_NAME: str = "FinanceHub" 
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
     PORT: int = 8000
@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
-    # PostgreSQL Database Settings
+    # PostgreSQL Database Settings 
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = "password"
     POSTGRES_SERVER: str = "localhost"
@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     MONO_PUBLIC_KEY: str = "test_pk_jqiidgnba6z0ripblsbd"
     MONO_SECRET_KEY: str = "test_sk_iyxs2lgi8s76w5bzb6ts"
     MONO_BASE_URL: str = "https://api.withmono.com"
+
+    # Simulated Pay Demo Config
+    DEMO_TRANSFER_FEE: float = 0.0
 
     # Email / SMTP Configuration
     EMAIL_HOST: str = "smtp.gmail.com"

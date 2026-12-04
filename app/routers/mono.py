@@ -20,14 +20,14 @@ from app.models.user import User
 from app.models.user_bank_account import UserBankAccount
 from app.models.transfer import Transfer
 from app.services.mono_service import MonoClient
-
+ 
 router = APIRouter(prefix="/api/mono", tags=["Mono (Sandbox)"])
 
 
 # ---------------------------------------------------------------------------
 # Request & Response Schemas
 # ---------------------------------------------------------------------------
-class PublicKeyResponse(BaseModel):
+class PublicKeyResponse(BaseModel): 
     public_key: str
     environment: str = "sandbox"
 
@@ -45,7 +45,7 @@ class ManualLinkRequest(BaseModel):
     balance: Optional[float] = None
     currency: str = "NGN"
     account_type: str = "savings"
-
+ 
 
 class LinkRequest(BaseModel):
     name: str
@@ -91,14 +91,14 @@ def _is_same_bank(bank1: Optional[str], bank2: Optional[str]) -> bool:
     b2_raw = bank2.strip().lower()
     if b1_raw == b2_raw:
         return True
-    if b1_raw in b2_raw or b2_raw in b1_raw:
+    if b1_raw in b2_raw or b2_raw in b1_raw: 
         return True
     norm1 = _normalize_bank_name(bank1)
     norm2 = _normalize_bank_name(bank2)
     if norm1 and norm2 and (norm1 in norm2 or norm2 in norm1 or norm1 == norm2):
         return True
     return False
-
+ 
 
 # ---------------------------------------------------------------------------
 # Endpoints
@@ -122,7 +122,7 @@ def exchange_auth_code(
     client: MonoClient = Depends(MonoClient),
 ):
     """
-    1. Exchange the temporary authorization `code` from Mono widget for a permanent `account_id`.
+    1. Exchange the temporary authorization `code` from Mono widget for a permanent `account_id`.   
     2. Fetch real-time account details and balance from Mono.
     3. Persist the linked bank account into the PostgreSQL `user_bank_accounts` table.
     """
@@ -171,7 +171,7 @@ def exchange_auth_code(
     # 3. Determine target User in PostgreSQL
     target_user_id = payload.user_id or payload.customer_id
     user = None
-    if target_user_id:
+    if target_user_id: 
         user = db.query(User).filter(User.id == target_user_id).first()
     if not user:
         # Default to first active user so test calls persist successfully
@@ -206,7 +206,7 @@ def exchange_auth_code(
             existing.balance = balance
             existing.currency = currency
             existing.is_active = True
-            db.commit()
+            db.commit() 
             db.refresh(existing)
             saved_account = existing
         else:
@@ -229,9 +229,9 @@ def exchange_auth_code(
             saved_account = new_acc
 
     return {
-        "status": "success",
+        "status": "success", 
         "account_id": account_id,
-        "saved_to_db": bool(saved_account),
+        "saved_to_db": bool(saved_account), 
         "db_record": {
             "id": saved_account.id if saved_account else None,
             "user_id": saved_account.user_id if saved_account else None,
@@ -251,13 +251,13 @@ def get_latest_registered_user(db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No users found.")
     return {
-        "user_id": user.id,
+        "user_id": user.id, 
         "full_name": user.full_name,
         "email": user.email,
     }
 
 
-@router.get("/users/{user_id}/accounts", response_model=Dict[str, Any])
+@router.get("/users/{user_id}/accounts", response_model=Dict[str, Any]) 
 def get_user_linked_bank_accounts(
     user_id: int,
     db: Session = Depends(get_db),
@@ -499,7 +499,7 @@ def list_all_linked_user_accounts(
     
     response_data: Dict[str, Any] = {
         "status": "success",
-        "total_accounts": len(formatted_accounts),
+        "total_accounts": len(formatted_accounts), 
         "total_combined_balance": round(total_balance, 2),
         "formatted_total_balance": f"₦{total_balance:,.2f}",
         "currency": primary_currency,
@@ -731,7 +731,7 @@ def create_mono_link(
     """
     Helper to initiate link sessions (legacy).
     """
-    try:
+    try: 
         return client.create_link(name=payload.name, email=payload.email)
     except Exception as exc:
         raise HTTPException(

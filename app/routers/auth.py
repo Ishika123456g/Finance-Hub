@@ -1,181 +1,248 @@
 """
-Authentication Router providing 4 core APIs for the mobile & web Sign up / Login workflow:
-1. POST /api/auth/register    - User registration with Full name, Mobile number, Email, Password, Terms consent
-2. POST /api/auth/login       - User login with credentials verification & OTP dispatch
-3. POST /api/auth/verify-otp  - One-Time Password verification & JWT access token issuance
-4. POST /api/auth/logout      - User session termination
+Authentication Router providing APIs for the mobile & web Create Account / Log In workflow:
+1. GET  /api/auth/device-status - Check if an account already exists on the device
+2. POST /api/auth/register      - User registration with Full name, Phone number, 4-digit PIN & Confirm PIN
+3. POST /api/auth/login         - User login with 4-digit PIN (device/phone) or staff email+password
+4. POST /api/auth/reset-account - Forgot PIN / Reset demo account
+5. POST /api/auth/verify-otp    - One-Time Password verification & JWT access token issuance
+6. POST /api/auth/logout        - User session termination
 """
 
-import random
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.core.database import get_db
 from app.core.security import get_password_hash, verify_password, create_access_token
 from app.models.user import User
-from app.services.email_service import send_otp_email
 from app.schemas.auth import (
-    UserRegisterRequest,
-    UserLoginRequest,
-    OTPVerifyRequest,
-    UserProfileResponse,
-    RegisterResponse,
+    DeviceStatusResponse,
     LoginResponse,
-    OTPVerifyResponse,
     LogoutResponse,
+    OTPVerifyRequest,
+    OTPVerifyResponse,
+    RegisterResponse,
+    ResetAccountRequest,
+    ResetAccountResponse,
+    UserLoginRequest,
+    UserProfileResponse,
+    UserRegisterRequest,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
-OTP_EXPIRATION_MINUTES = 10
+
+def _normalize_phone(phone: Optional[str]) -> str:
+    """Strip spaces, dashes, and parentheses from phone numbers for consistent matching."""
+    if not phone:
+        return ""
+    return re.sub(r"[\s\-()]+", "", phone.strip())
 
 
-def generate_numeric_otp(length: int = 6) -> str:
-    """Generates a secure 6-digit numeric OTP code."""
-    return f"{random.randint(100000, 999999)}"
+def _build_user_profile(user: User) -> UserProfileResponse:
+    """Construct standardized UserProfileResponse from a User ORM instance."""
+    return UserProfileResponse(
+        id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        mobile_number=user.phone_number,
+        phone_number=user.phone_number,
+        device_id=user.device_id,
+        role=user.role,
+        is_verified=user.is_verified,
+    )
+
+
+def _issue_user_token(user: User) -> str:
+    """Generate a JWT Bearer access token for the authenticated user."""
+    subject = user.phone_number or user.email or str(user.id)
+    return create_access_token(
+        subject=subject,
+        extra_claims={
+            "user_id": user.id,
+            "role": user.role,
+            "full_name": user.full_name,
+        },
+    )
 
 
 # ---------------------------------------------------------------------------
-# 1. API: User Register (Sign Up)
+# 0. API: Device Status Check
 # ---------------------------------------------------------------------------
-@router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED, summary="1. User Registration")
-def register_user(
-    payload: UserRegisterRequest,
-    background_tasks: BackgroundTasks,
+@router.get("/device-status", response_model=DeviceStatusResponse, summary="0. Check Device Account Status")
+def get_device_status(
+    device_id: str = Query(..., min_length=1, description="Unique device identifier"),
     db: Session = Depends(get_db),
 ):
     """
-    Registers a new end-user from the mobile/web Sign up screen.
-    - Captures Full name, Mobile number, Email address, Password, and Terms Agreement.
-    - Hashes password using bcrypt.
-    - Generates a 6-digit OTP, stores it in PostgreSQL, and emails it to the user.
+    Checks whether an account already exists on this device.
+    - Used by Create account screen to show 'An account already exists on this device. Please log in.'
+    - Used by Log in screen to display 'Welcome back, <Full Name>'.
     """
-    email_clean = payload.email.strip().lower()
-    phone_clean = payload.mobile_number.strip()
+    device_clean = device_id.strip()
+    user = db.query(User).filter(User.device_id == device_clean).first()
+    if not user:
+        return DeviceStatusResponse(account_exists=False, message=None, user=None)
 
-    # Check for existing email in PostgreSQL
-    existing_email = db.query(User).filter(func.lower(User.email) == email_clean).first() 
-    if existing_email:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="An account with this email address already exists. Please log in instead.",
-        )
+    return DeviceStatusResponse(
+        account_exists=True,
+        message="An account already exists on this device. Please log in.",
+        user=_build_user_profile(user),
+    )
 
-    # Check for existing phone number in PostgreSQL
+
+# ---------------------------------------------------------------------------
+# 1. API: User Register (Create account)
+# ---------------------------------------------------------------------------
+@router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED, summary="1. Create Account")
+def register_user(
+    payload: UserRegisterRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Registers a new end-user from the mobile Create account screen:
+    - Full name
+    - Phone number
+    - 4-digit PIN & Confirm PIN
+    - Terms and Privacy notice agreement
+    - Optional device_id binding
+    """
+    phone_clean = _normalize_phone(payload.phone_number or payload.mobile_number)
+    device_clean = payload.device_id.strip() if payload.device_id and payload.device_id.strip() else None
+    email_clean = payload.email.strip().lower() if payload.email else None
+
+    if device_clean:
+        existing_device = db.query(User).filter(User.device_id == device_clean).first()
+        if existing_device:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="An account already exists on this device. Please log in.",
+            )
+
     existing_phone = db.query(User).filter(User.phone_number == phone_clean).first()
     if existing_phone:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="An account with this mobile number already exists. Please log in instead.",
+            detail="An account with this phone number already exists. Please log in.",
         )
 
-    # Generate 6-digit verification OTP
-    otp = generate_numeric_otp()
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=OTP_EXPIRATION_MINUTES)
+    if email_clean:
+        existing_email = db.query(User).filter(func.lower(User.email) == email_clean).first()
+        if existing_email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="An account with this email address already exists. Please log in.",
+            )
 
-    # Create user in PostgreSQL
     new_user = User(
         full_name=payload.full_name.strip(),
         phone_number=phone_clean,
         email=email_clean,
-        hashed_password=get_password_hash(payload.password),
+        device_id=device_clean,
+        hashed_password=get_password_hash(payload.pin),
         role="User",
         is_active=True,
-        is_verified=False,
-        mfa_type="EMAIL",
-        otp_code=otp,
-        otp_expires_at=expires_at,
+        is_verified=True,
+        mfa_type="PIN",
     )
 
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
 
-    # Dispatch OTP email in background
-    background_tasks.add_task(
-        send_otp_email,
-        to_email=new_user.email,
-        otp_code=otp,
-        user_name=new_user.full_name,
-        flow_type="Registration",
-    )
+    access_token = _issue_user_token(new_user)
 
     return RegisterResponse(
-        message=f"Registration successful. A 6-digit OTP has been sent to your email {email_clean}.",
-        email=new_user.email,
+        message="Account created successfully.",
+        phone_number=new_user.phone_number,
         mobile_number=new_user.phone_number,
-        otp_code=otp,  # Returned for easy developer testing
+        email=new_user.email,
+        access_token=access_token,
+        token_type="bearer",
+        expires_in_hours=24,
+        user=_build_user_profile(new_user),
     )
 
 
 # ---------------------------------------------------------------------------
-# 2. API: User Login
+# 2. API: User Login (PIN / Staff Credentials)
 # ---------------------------------------------------------------------------
-@router.post("/login", response_model=LoginResponse, summary="2. User Login")
+@router.post("/login", response_model=LoginResponse, summary="2. Log In")
 def login_user(
     payload: UserLoginRequest,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     """
-    Authenticates registered user credentials.
-    - Verifies email (or mobile number) and password.
-    - Generates a fresh 6-digit OTP sent to the user's email address.
-    - Direct access token issued for verified staff/super-admins.
+    Authenticates a user:
+    - Mobile flow: device_id (or phone_number) + 4-digit PIN.
+    - Back-office staff flow: email + password.
     """
+    device_clean = payload.device_id.strip() if payload.device_id and payload.device_id.strip() else None
+    phone_clean = _normalize_phone(payload.phone_number)
     identifier = (payload.email or "").strip()
-    if not identifier:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email address is required.",
-        )
 
-    # Query PostgreSQL by email or phone number
-    user = (
-        db.query(User)
-        .filter(
-            (func.lower(User.email) == identifier.lower()) |
-            (User.phone_number == identifier)
-        )
-        .first()
-    )
-
-    # Fallback demo accounts for local prototyping
+    # Fallback demo staff accounts for web back-office login.html
     demo_staff = {
         "c.okafor@mch.finance": {"name": "Chidi Okafor", "role": "Super admin"},
         "f.alade@mch.finance": {"name": "Funke Alade", "role": "Dispute agent"},
         "i.musa@mch.finance": {"name": "Ibrahim Musa", "role": "Compliance"},
     }
 
-    if not user and identifier.lower() in demo_staff:
-        staff_data = demo_staff[identifier.lower()]
-        token = create_access_token(
-            subject=identifier.lower(),
-            extra_claims={"role": staff_data["role"], "is_superuser": True},
-        )
-        return LoginResponse(
-            message="Staff authentication successful.",
-            email=identifier.lower(),
-            requires_otp=False,
-            access_token=token,
-            token_type="bearer",
-            user=UserProfileResponse(
-                id=0,
-                full_name=staff_data["name"],
+    if identifier and identifier.lower() in demo_staff:
+        existing_staff = db.query(User).filter(func.lower(User.email) == identifier.lower()).first()
+        if not existing_staff:
+            staff_data = demo_staff[identifier.lower()]
+            token = create_access_token(
+                subject=identifier.lower(),
+                extra_claims={"role": staff_data["role"], "is_superuser": True},
+            )
+            return LoginResponse(
+                message="Staff authentication successful.",
                 email=identifier.lower(),
-                mobile_number=None,
-                role=staff_data["role"],
-                is_verified=True,
-            ),
+                requires_otp=False,
+                access_token=token,
+                token_type="bearer",
+                user=UserProfileResponse(
+                    id=0,
+                    full_name=staff_data["name"],
+                    email=identifier.lower(),
+                    mobile_number=None,
+                    phone_number=None,
+                    role=staff_data["role"],
+                    is_verified=True,
+                ),
+            )
+
+    secret = payload.pin or payload.password
+    if not secret:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="PIN is required.",
         )
 
-    if not user or not verify_password(payload.password, user.hashed_password):
+    user: Optional[User] = None
+    if device_clean:
+        user = db.query(User).filter(User.device_id == device_clean).first()
+    if not user and phone_clean:
+        user = db.query(User).filter(User.phone_number == phone_clean).first()
+    if not user and identifier:
+        norm_id = _normalize_phone(identifier)
+        user = (
+            db.query(User)
+            .filter(
+                (func.lower(User.email) == identifier.lower())
+                | (User.phone_number == norm_id)
+            )
+            .first()
+        )
+
+    if not user or not verify_password(secret, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
+            detail="Invalid PIN. Please try again." if payload.pin else "Invalid credentials.",
         )
 
     if not user.is_active:
@@ -184,46 +251,78 @@ def login_user(
             detail="Account is suspended or deactivated. Please contact support.",
         )
 
-    # Generate fresh 6-digit OTP for login verification
-    otp = generate_numeric_otp()
-    user.otp_code = otp
-    user.otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=OTP_EXPIRATION_MINUTES)
-    db.commit()
-
-    # Dispatch OTP email in background
-    background_tasks.add_task(
-        send_otp_email,
-        to_email=user.email,
-        otp_code=otp,
-        user_name=user.full_name or "Customer",
-        flow_type="Login",
-    )
+    access_token = _issue_user_token(user)
 
     return LoginResponse(
-        message=f"Credentials verified. A 6-digit OTP has been sent to your email {user.email}.",
+        message=f"Welcome back, {user.full_name or 'User'}",
         email=user.email,
-        requires_otp=True,
-        otp_code=otp,  # Returned for easy testing
+        phone_number=user.phone_number,
+        requires_otp=False,
+        access_token=access_token,
+        token_type="bearer",
+        expires_in_hours=24,
+        user=_build_user_profile(user),
     )
 
 
 # ---------------------------------------------------------------------------
-# 3. API: OTP Verify
+# 3. API: Forgot PIN / Reset Demo Account
 # ---------------------------------------------------------------------------
-@router.post("/verify-otp", response_model=OTPVerifyResponse, summary="3. Verify OTP & Issue Token")
+@router.post("/reset-account", response_model=ResetAccountResponse, summary="3. Forgot PIN / Reset Demo Account")
+def reset_demo_account(
+    payload: ResetAccountRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Supports 'Forgot PIN? Reset demo account' on the Log in screen.
+    - If new_pin is provided, updates the user's 4-digit PIN.
+    - Otherwise, removes the demo account tied to the device_id or phone_number so a new account can be created.
+    """
+    device_clean = payload.device_id.strip() if payload.device_id and payload.device_id.strip() else None
+    phone_clean = _normalize_phone(payload.phone_number)
+
+    if not device_clean and not phone_clean:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please provide device_id or phone_number to reset the account.",
+        )
+
+    user: Optional[User] = None
+    if device_clean:
+        user = db.query(User).filter(User.device_id == device_clean).first()
+    if not user and phone_clean:
+        user = db.query(User).filter(User.phone_number == phone_clean).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No account found to reset.",
+        )
+
+    if payload.new_pin:
+        user.hashed_password = get_password_hash(payload.new_pin)
+        db.commit()
+        return ResetAccountResponse(message="PIN updated successfully. Please log in with your new PIN.", reset=True)
+
+    db.delete(user)
+    db.commit()
+    return ResetAccountResponse(message="Demo account reset successfully. You can now create a new account.", reset=True)
+
+
+# ---------------------------------------------------------------------------
+# 4. API: OTP Verify (Legacy / Optional)
+# ---------------------------------------------------------------------------
+@router.post("/verify-otp", response_model=OTPVerifyResponse, summary="4. Verify OTP & Issue Token")
 def verify_otp(payload: OTPVerifyRequest, db: Session = Depends(get_db)):
     """
-    Verifies the 6-digit One-Time Password sent to the user.
-    - Validates matching OTP code and non-expired window.
-    - Marks user as verified.
-    - Generates and returns JWT Bearer access token for session authorization.
+    Verifies a 6-digit One-Time Password if OTP verification is used.
     """
     identifier = payload.email.strip().lower()
     user = (
         db.query(User)
         .filter(
-            (func.lower(User.email) == identifier) |
-            (User.phone_number == identifier)
+            (func.lower(User.email) == identifier)
+            | (User.phone_number == _normalize_phone(identifier))
         )
         .first()
     )
@@ -240,7 +339,6 @@ def verify_otp(payload: OTPVerifyRequest, db: Session = Depends(get_db)):
             detail="No pending OTP request found. Please request a new OTP by signing in.",
         )
 
-    # Check expiration
     now_utc = datetime.now(timezone.utc)
     if user.otp_expires_at < now_utc:
         raise HTTPException(
@@ -248,54 +346,36 @@ def verify_otp(payload: OTPVerifyRequest, db: Session = Depends(get_db)):
             detail="OTP code has expired. Please log in again to generate a new code.",
         )
 
-    # Check matching code
     if user.otp_code.strip() != payload.otp_code.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid OTP code. Please check your email and try again.",
         )
 
-    # Successful verification - clear OTP and activate
     user.is_verified = True
     user.otp_code = None
     user.otp_expires_at = None
     db.commit()
     db.refresh(user)
 
-    # Generate JWT Bearer token
-    access_token = create_access_token(
-        subject=user.email,
-        extra_claims={
-            "user_id": user.id,
-            "role": user.role,
-            "full_name": user.full_name,
-        },
-    )
+    access_token = _issue_user_token(user)
 
     return OTPVerifyResponse(
         message="OTP verified successfully. Welcome to MoneyHub!",
         access_token=access_token,
         token_type="bearer",
         expires_in_hours=24,
-        user=UserProfileResponse(
-            id=user.id,
-            full_name=user.full_name,
-            email=user.email,
-            mobile_number=user.phone_number,
-            role=user.role,
-            is_verified=user.is_verified,
-        ),
+        user=_build_user_profile(user),
     )
 
 
 # ---------------------------------------------------------------------------
-# 4. API: User Logout
+# 5. API: User Logout
 # ---------------------------------------------------------------------------
-@router.post("/logout", response_model=LogoutResponse, summary="4. User Logout")
+@router.post("/logout", response_model=LogoutResponse, summary="5. User Logout")
 def logout_user(authorization: Optional[str] = Header(None)):
     """
     Logs out the authenticated user.
-    - Terminates user session and client token state.
     """
     return LogoutResponse(
         message="Logged out successfully. Session closed."

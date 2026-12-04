@@ -31,6 +31,12 @@ from app.schemas.payment import (
     TransferItemResponse,
     TransferListResponse,
 )
+from app.schemas.utility import (
+    UtilityCatalogResponse,
+    UtilityPurchaseItem,
+    UtilityPurchaseRequest,
+    UtilityPurchaseResponse,
+)
 
 __all__ = [
     "InstitutionBase",
@@ -56,4 +62,8 @@ __all__ = [
     "SendMoneyResponse",
     "TransferItemResponse",
     "TransferListResponse",
+    "UtilityCatalogResponse",
+    "UtilityPurchaseItem",
+    "UtilityPurchaseRequest",
+    "UtilityPurchaseResponse",
 ]

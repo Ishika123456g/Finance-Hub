@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MoneyHub App Simulator · Register to Logout</title>
+  <style>
+    :root {
+      --bg: #0b1114;
+      --phone-bg: #0f1722;
+      --surf: #162130;
+      --surf2: #1c2a3d;
+      --brand: #6ea8fe;
+      --teal: #4cc2ac;
+      --ink: #eef4ff;
+      --mute: #94a3b8;
+      --line: #243447;
+      --ok: #6fd48f;
+      --warn: #f0b35a;
+      --err: #f07178;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font);
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .layout {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .phone {
+      background: var(--phone-bg);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .sim-banner {
+      background: rgba(240, 179, 90, 0.14);
+      border: 1px solid var(--warn);
+      color: var(--warn);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .amber-notice {
+      background: rgba(240, 179, 90, 0.12);
+      border: 1px solid rgba(240, 179, 90, 0.5);
+      color: var(--warn);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 8px;
+    }
+    h1 { font-size: 20px; font-weight: 700; }
+    h2 { font-size: 15px; font-weight: 700; margin-bottom: 10px; color: var(--brand); }
+    p.sub { font-size: 12px; color: var(--mute); line-height: 1.45; }
+    label { display: block; font-size: 12px; color: var(--mute); margin: 10px 0 4px; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #0b121c;
+      color: var(--ink);
+      font-size: 14px;
+    }
+    .btn {
+      width: 100%;
+      background: var(--brand);
+      color: #071324;
+      border: none;
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    .btn.sec {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    .btn.teal { background: var(--teal); color: #05221d; }
+    .btn.warn { background: var(--warn); color: #241604; }
+    .btn.err { background: var(--err); color: #260709; }
+    .btn.sm { width: auto; padding: 6px 10px; font-size: 12px; margin-top: 0; }
+    .card {
+      background: var(--surf);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .kpi-val { font-size: 20px; font-weight: 700; color: var(--teal); font-family: var(--mono); }
+    .kpi-lbl { font-size: 11px; color: var(--mute); text-transform: uppercase; margin-bottom: 4px; }
+    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .nav-pill {
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--surf);
+      color: var(--mute);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-pill.active {
+      border-color: var(--brand);
+      color: var(--brand);
+      background: rgba(110, 168, 254, 0.14);
+    }
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .item-row:last-child { border-bottom: none; }
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }
+    .check-row input { width: auto; }
+    .msg { font-size: 12px; margin-top: 8px; min-height: 16px; }
+    .hidden { display: none !important; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--line);
+    }
+    .pill.ok { color: var(--ok); border-color: var(--ok); }
+    .pill.warn { color: var(--warn); border-color: var(--warn); }
+    .pill.err { color: var(--err); border-color: var(--err); }
+
+    /* Right side: API Inspector for App Team */
+    .inspector {
+      background: #0d131a;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+      position: sticky;
+      top: 16px;
+    }
+    .log-entry {
+      background: #080c11;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .log-head {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #cbd5e1;
+      font-size: 11px;
+      max-height: 220px;
+      overflow: auto;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--phone-bg);
+      border: 1px solid var(--teal);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    iframe.connect-frame {
+      width: 100%;
+      height: 480px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #0e1514;
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <!-- LEFT: MOBILE APP SIMULATOR -->
+    <div class="phone">
+      <div class="sim-banner">SIMULATED - no real funds move · MoneyHub End-to-End App Demo</div>
+
+      <!-- Device ID Simulator Bar -->
+      <div class="card" style="padding:10px 12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span style="font-size:11px; color:var(--mute);">Simulated Device ID:</span>
+          <button class="btn sec sm" onclick="newDeviceId()">New Device</button>
+          <button class="btn sec sm" onclick="checkDeviceStatus()">Check</button>
+        </div>
+        <input id="deviceIdInput" style="margin-top:6px; font-family:var(--mono); font-size:12px; padding:6px 8px;" />
+      </div>
+
+      <!-- SCREEN 1: AUTH (CREATE ACCOUNT / LOG IN) -->
+      <div id="screen-auth">
+        <div class="nav-pills">
+          <button class="nav-pill active" id="authTabLogin" onclick="switchAuthTab('login')">Log in</button>
+          <button class="nav-pill" id="authTabRegister" onclick="switchAuthTab('register')">Create account</button>
+        </div>
+
+        <!-- LOG IN VIEW -->
+        <div id="view-login">
+          <div class="topbar">
+            <div>
+              <h1>Log in</h1>
+              <p class="sub" id="welcomeBackText">Enter your PIN (or phone + PIN)</p>
+            </div>
+          </div>
+          <div id="loginPhoneWrap">
+            <label>Phone number (optional if Device ID matches)</label>
+            <input id="loginPhone" placeholder="08012345678" />
+          </div>
+          <label>PIN (4 digits)</label>
+          <input id="loginPin" type="password" maxlength="4" placeholder="1234" />
+          <button class="btn" onclick="doLogin()">Log in</button>
+          <button class="btn sec" onclick="doResetAccount()">Forgot PIN? Reset demo account</button>
+          <button class="btn sec" onclick="switchAuthTab('register')">Back to Create account</button>
+          <div id="loginMsg" class="msg"></div>
+        </div>
+
+        <!-- CREATE ACCOUNT VIEW -->
+        <div id="view-register" class="hidden">
+          <h1>Create account</h1>
+          <div id="deviceExistsBanner" class="amber-notice hidden" style="margin-top:10px;">
+            An account already exists on this device. Please log in.
+          </div>
+          <label>Full name</label>
+          <input id="regName" placeholder="Ishika" />
+          <label>Phone number</label>
+          <input id="regPhone" placeholder="0803 123 4567" />
+          <label>PIN (4 digits)</label>
+          <input id="regPin" type="password" maxlength="4" placeholder="1234" />
+          <label>Confirm PIN</label>
+          <input id="regConfirmPin" type="password" maxlength="4" placeholder="1234" />
+          <div class="check-row">
+            <input type="checkbox" id="regTerms" checked />
+            <label for="regTerms" style="margin:0;">I agree to the Terms and Privacy notice (draft).</label>
+          </div>
+          <button class="btn" onclick="doRegister()">Create account</button>
+          <div id="regMsg" class="msg"></div>
+        </div>
+      </div>
+
+      <!-- SCREEN 2: AUTHENTICATED APP -->
+      <div id="screen-app" class="hidden">
+        <div class="topbar">
+          <div>
+            <h1 id="dashUserName">Dashboard</h1>
+            <p class="sub" id="dashUserSub"></p>
+          </div>
+          <button class="btn err sm" onclick="doLogout()">Logout</button>
+        </div>
+
+        <div class="nav-pills">
+          <button class="nav-pill active" onclick="showAppTab('home', this)">Home</button>
+          <button class="nav-pill" onclick="showAppTab('accounts', this)">Banks</button>
+          <button class="nav-pill" onclick="showAppTab('pay', this)">Pay</button>
+          <button class="nav-pill" onclick="showAppTab('own', this)">Own</button>
+          <button class="nav-pill" onclick="showAppTab('history', this)">History</button>
+          <button class="nav-pill" onclick="showAppTab('utilities', this)">Utilities</button>
+        </div>
+
+        <!-- TAB: HOME -->
+        <div id="app-home">
+          <div class="grid2">
+            <div class="card">
+              <div class="kpi-lbl">Total Balance</div>
+              <div class="kpi-val" id="kpiBalance">₦0.00</div>
+            </div>
+            <div class="card">
+              <div class="kpi-lbl">Linked Banks</div>
+              <div class="kpi-val" id="kpiAccounts">0</div>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Quick Actions</h2>
+            <div class="grid2">
+              <button class="btn teal sm" style="width:100%;" onclick="openMonoConnect()">+ Link Bank Account</button>
+              <button class="btn sm" style="width:100%;" onclick="document.querySelectorAll('#screen-app .nav-pill')[2].click()">Send Money</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Your Linked Accounts</h2>
+            <div id="homeAccountsList"><p class="sub">No bank accounts linked yet.</p></div>
+          </div>
+        </div>
+
+        <!-- TAB: BANKS -->
+        <div id="app-accounts" class="hidden">
+          <div class="card">
+            <div class="topbar" style="margin-bottom:8px;">
+              <h2 style="margin:0;">Linked Bank Accounts</h2>
+              <button class="btn teal sm" onclick="openMonoConnect()">+ Link Bank</button>
+            </div>
+            <div id="banksTabList"></div>
+          </div>
+        </div>
+
+        <!-- TAB: PAY PERSON -->
+        <div id="app-pay" class="hidden">
+          <div class="card">
+            <h2>Send to Person (2-Step Auth)</h2>
+            <label>From Account</label>
+            <select id="payFromAccount"></select>
+
+            <label>Beneficiary</label>
+            <select id="payBenSelect" onchange="toggleNewBen()"></select>
+
+            <div id="newBenBox" class="card hidden" style="margin-top:10px; background:#0b121c;">
+              <label>Account Number (10 digits: 0123456789, 0987654321, 2012345678, 3098765432)</label>
+              <input id="newBenAcct" maxlength="10" placeholder="0123456789" />
+              <label>Intended Name</label>
+              <input id="newBenName" placeholder="NGOZI CHINWE OKAFOR" />
+              <label>Bank Name</label>
+              <input id="newBenBank" value="GTBank" />
+              <button class="btn sec sm" style="margin-top:8px;" onclick="verifyAccountName()">Check Name</button>
+              <div id="nameCheckMsg" class="msg"></div>
+              <div class="check-row">
+                <input type="checkbox" id="saveBenCheck" checked />
+                <label for="saveBenCheck" style="margin:0;">Save beneficiary after authorisation</label>
+              </div>
+            </div>
+
+            <label>Amount (NGN)</label>
+            <input id="payAmount" type="number" value="25000" />
+            <label>Narration</label>
+            <input id="payNarration" placeholder="Payment note" />
+            <div class="check-row">
+              <input type="checkbox" id="payUrgent" />
+              <label for="payUrgent" style="margin:0;">Someone is rushing me</label>
+            </div>
+            <button class="btn" onclick="reviewPayment()">Review Payment</button>
+            <div id="reviewResult" class="card hidden" style="margin-top:10px; background:#0b121c;"></div>
+            <div id="payMsg" class="msg"></div>
+          </div>
+
+          <div class="card">
+            <h2>Saved Beneficiaries</h2>
+            <div id="beneficiariesList"></div>
+          </div>
+        </div>
+
+        <!-- TAB: OWN TRANSFER -->
+        <div id="app-own" class="hidden">
+          <div class="card">
+            <h2>Between My Accounts</h2>
+            <label>From Account</label>
+            <select id="ownFrom"></select>
+            <label>To Account</label>
+            <select id="ownTo"></select>
+            <label>Amount (NGN)</label>
+            <input id="ownAmount" type="number" value="10000" />
+            <button class="btn" onclick="initiateOwn()">Initiate Own Transfer</button>
+            <div id="ownMsg" class="msg"></div>
+          </div>
+        </div>
+
+        <!-- TAB: HISTORY -->
+        <div id="app-history" class="hidden">
+          <div class="card">
+            <h2>Payments History &amp; Resume</h2>
+            <div id="paymentsHistoryList"></div>
+          </div>
+        </div>
+
+        <!-- TAB: UTILITIES -->
+        <div id="app-utilities" class="hidden">
+          <div class="card">
+            <h2>Utilities (PIN Authorised)</h2>
+            <label>Type</label>
+            <select id="utilType" onchange="renderUtilInputs()">
+              <option value="airtime">Airtime</option>
+              <option value="data">Data Bundle</option>
+              <option value="electricity">Electricity</option>
+              <option value="cable">Cable TV</option>
+            </select>
+            <label>From Account</label>
+            <select id="utilAccount"></select>
+            <div id="utilInputs"></div>
+            <label>Your 4-Digit PIN</label>
+            <input id="utilPin" type="password" maxlength="4" placeholder="1234" />
+            <button class="btn" onclick="buyUtility()">Pay Utility</button>
+            <div id="utilMsg" class="msg"></div>
+          </div>
+          <div class="card">
+            <h2>Recent Utility Purchases</h2>
+            <div id="utilHistoryList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: LIVE API REFERENCE LOG FOR APP TEAM -->
+    <div class="inspector">
+      <div class="topbar" style="margin-bottom:6px;">
+        <div>
+          <h2 style="margin:0;">Live API Inspector (App Team Reference)</h2>
+          <p class="sub">Every action on the left logs the exact Endpoint, Headers, Request JSON &amp; Response JSON here.</p>
+        </div>
+        <button class="btn sec sm" onclick="document.getElementById('apiLogs').innerHTML=''">Clear</button>
+      </div>
+      <div id="apiLogs">
+        <p class="sub" style="margin-top:12px;">Waiting for your first action...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MONO CONNECT MODAL -->
+  <div id="monoModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="topbar" style="margin-bottom:8px;">
+        <h2 style="margin:0;">Link Bank Account (WebView)</h2>
+        <button class="btn sec sm" onclick="closeMonoConnect()">Done</button>
+      </div>
+      <iframe id="monoFrame" class="connect-frame" src="about:blank"></iframe>
+    </div>
+  </div>
+
+  <!-- SIMULATED BANK AUTHORISATION MODAL -->
+  <div id="bankAuthModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="sim-banner">SIMULATED BANK AUTHORISATION - no real funds move</div>
+      <h2 id="authModalTitle">Authorise Payment</h2>
+      <p class="sub" id="authModalSub"></p>
+      <p class="sub" style="margin-top:6px;">Enter any 6-digit code (e.g. <b>123456</b>) to approve, or <b>000000</b> for wrong code test.</p>
+      <label>6-Digit Bank Code</label>
+      <input id="bankCodeInput" value="123456" maxlength="6" />
+      <div class="grid2">
+        <button class="btn teal" onclick="authorisePayment()">Authorise</button>
+        <button class="btn err" onclick="declinePayment()">Decline</button>
+      </div>
+      <button class="btn sec" onclick="closeBankModal()">Close (Leave Pending)</button>
+      <div id="bankAuthMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    let accessToken = "";
+    let currentUser = null;
+    let accounts = [];
+    let beneficiaries = [];
+    let catalog = null;
+    let activePayRef = "";
+
+    function getDeviceId() {
+      let d = document.getElementById("deviceIdInput").value.trim();
+      if (!d) {
+        d = localStorage.getItem("mh_demo_device_id") || ("web-device-" + Math.random().toString(36).slice(2, 10));
+        localStorage.setItem("mh_demo_device_id", d);
+        document.getElementById("deviceIdInput").value = d;
+      }
+      localStorage.setItem("mh_demo_device_id", d);
+      return d;
+    }
+
+    function newDeviceId() {
+      const d = "web-device-" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem("mh_demo_device_id", d);
+      document.getElementById("deviceIdInput").value = d;
+      checkDeviceStatus();
+    }
+
+    function appendApiLog(method, path, reqBody, status, resBody) {
+      const logs = document.getElementById("apiLogs");
+      if (logs.querySelector("p.sub")) logs.innerHTML = "";
+      const ok = status >= 200 && status < 300;
+      const entry = document.createElement("div");
+      entry.className = "log-entry";
+      entry.innerHTML = `
+        <div class="log-head">
+          <span style="color:var(--brand);">${method} ${path}</span>
+          <span style="color:${ok ? "var(--ok)" : "var(--err)"};">HTTP ${status}</span>
+        </div>
+        ${reqBody ? `<div style="color:var(--mute); margin-bottom:4px;">Request Body:</div><pre>${JSON.stringify(reqBody, null, 2)}</pre>` : ""}
+        <div style="color:var(--mute); margin:6px 0 4px;">Response:</div>
+        <pre>${JSON.stringify(resBody, null, 2)}</pre>
+      `;
+      logs.prepend(entry);
+    }
+
+    async function api(path, opts = {}) {
+      const method = opts.method || "GET";
+      const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+      if (accessToken) headers["Authorization"] = "Bearer " + accessToken;
+      const reqBody = opts.body ? JSON.parse(opts.body) : null;
+      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      const data = await res.json().catch(() => ({}));
+      appendApiLog(method, path, reqBody, res.status, data);
+      if (!res.ok) throw new Error(data.detail || ("HTTP " + res.status));
+      return data;
+    }
+
+    function switchAuthTab(tab) {
+      document.getElementById("authTabLogin").classList.toggle("active", tab === "login");
+      document.getElementById("authTabRegister").classList.toggle("active", tab === "register");
+      document.getElementById("view-login").classList.toggle("hidden", tab !== "login");
+      document.getElementById("view-register").classList.toggle("hidden", tab !== "register");
+    }
+
+    async function checkDeviceStatus() {
+      const did = getDeviceId();
+      try {
+        const res = await api(`/api/auth/device-status?device_id=${encodeURIComponent(did)}`);
+        const banner = document.getElementById("deviceExistsBanner");
+        const welcome = document.getElementById("welcomeBackText");
+        if (res.account_exists && res.user) {
+          banner.classList.remove("hidden");
+          welcome.textContent = `Welcome back, ${res.user.full_name || "User"}`;
+          switchAuthTab("login");
+        } else {
+          banner.classList.add("hidden");
+          welcome.textContent = "Enter your PIN (or phone + PIN)";
+        }
+      } catch (e) {}
+    }
+
+    async function doRegister() {
+      const msg = document.getElementById("regMsg");
+      msg.textContent = "";
+      try {
+        const res = await api("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            full_name: document.getElementById("regName").value.trim(),
+            phone_number: document.getElementById("regPhone").value.trim(),
+            pin: document.getElementById("regPin").value.trim(),
+            confirm_pin: document.getElementById("regConfirmPin").value.trim(),
+            agree_terms: document.getElementById("regTerms").checked,
+            device_id: getDeviceId()
+          })
+        });
+        enterApp(res.access_token, res.user);
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function doLogin() {
+      const msg = document.getElementById("loginMsg");
+      msg.textContent = "";
+      try {
+        const phone = document.getElementById("loginPhone").value.trim();
+        const payload = {
+          device_id: getDeviceId(),
+          pin: document.getElementById("loginPin").value.trim()
+        };
+        if (phone) payload.phone_number = phone;
+        const res = await api("/api/auth/login", { method: "POST", body: JSON.stringify(payload) });
+        enterApp(res.access_token, res.user);
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function doResetAccount() {
+      const msg = document.getElementById("loginMsg");
+      try {
+        const payload = { device_id: getDeviceId() };
+        const phone = document.getElementById("loginPhone").value.trim();
+        if (phone) payload.phone_number = phone;
+        const res = await api("/api/auth/reset-account", { method: "POST", body: JSON.stringify(payload) });
+        msg.style.color = "var(--ok)";
+        msg.textContent = res.message;
+        await checkDeviceStatus();
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function doLogout() {
+      try { await api("/api/auth/logout", { method: "POST" }); } catch (e) {}
+      accessToken = "";
+      currentUser = null;
+      document.getElementById("screen-app").classList.add("hidden");
+      document.getElementById("screen-auth").classList.remove("hidden");
+      await checkDeviceStatus();
+    }
+
+    async function enterApp(token, user) {
+      accessToken = token;
+      currentUser = user;
+      document.getElementById("screen-auth").classList.add("hidden");
+      document.getElementById("screen-app").classList.remove("hidden");
+      document.getElementById("dashUserName").textContent = user.full_name || "Dashboard";
+      document.getElementById("dashUserSub").textContent = `User #${user.id} · ${user.phone_number || ""}`;
+      await refreshDashboard();
+    }
+
+    function showAppTab(tab, btn) {
+      document.querySelectorAll("#screen-app .nav-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      ["home", "accounts", "pay", "own", "history", "utilities"].forEach(t => {
+        document.getElementById("app-" + t).classList.toggle("hidden", t !== tab);
+      });
+    }
+
+    async function refreshDashboard() {
+      const acctData = await api(`/api/mono/users/${currentUser.id}/accounts`);
+      accounts = acctData.accounts || [];
+      beneficiaries = await api("/api/payments/beneficiaries");
+      if (!catalog) catalog = await api("/api/utilities/catalog");
+
+      document.getElementById("kpiBalance").textContent = acctData.formatted_total_balance || "₦0.00";
+      document.getElementById("kpiAccounts").textContent = String(accounts.length);
+
+      const acctHtml = accounts.length
+        ? accounts.map(a => `<div class="item-row"><div><b>${a.bank_name}</b><br><span class="sub">${a.account_number || ""}</span></div><div><b>${a.formatted_balance}</b></div></div>`).join("")
+        : `<p class="sub">No bank accounts linked yet. Tap <b>+ Link Bank Account</b>.</p>`;
+      document.getElementById("homeAccountsList").innerHTML = acctHtml;
+      document.getElementById("banksTabList").innerHTML = acctHtml;
+
+      const opts = accounts.map(a => `<option value="${a.id}">${a.bank_name} (${a.formatted_balance})</option>`).join("");
+      ["payFromAccount", "ownFrom", "ownTo", "utilAccount"].forEach(id => {
+        document.getElementById(id).innerHTML = opts || `<option value="">Link a bank first</option>`;
+      });
+      if (accounts.length > 1) document.getElementById("ownTo").selectedIndex = 1;
+
+      const benOpts = beneficiaries.map(b => `<option value="${b.id}">${b.name} · ${b.bank_name} (${b.account_number})</option>`).join("")
+        + `<option value="__new__">+ New Beneficiary</option>`;
+      document.getElementById("payBenSelect").innerHTML = benOpts;
+      toggleNewBen();
+
+      document.getElementById("beneficiariesList").innerHTML = beneficiaries.length
+        ? beneficiaries.map(b => `<div class="item-row"><div><b>${b.name}</b> <span class="pill ok">Verified</span><br><span class="sub">${b.bank_name} · ${b.account_number}</span></div><button class="btn err sm" onclick="deleteBen(${b.id})">Delete</button></div>`).join("")
+        : `<p class="sub">No saved beneficiaries.</p>`;
+
+      renderUtilInputs();
+      await loadPayments();
+      await loadUtilities();
+    }
+
+    function openMonoConnect() {
+      document.getElementById("monoFrame").src = `/mono-connect?user_id=${currentUser.id}`;
+      document.getElementById("monoModal").classList.remove("hidden");
+    }
+
+    async function closeMonoConnect() {
+      document.getElementById("monoModal").classList.add("hidden");
+      document.getElementById("monoFrame").src = "about:blank";
+      await refreshDashboard();
+    }
+
+    function toggleNewBen() {
+      document.getElementById("newBenBox").classList.toggle("hidden", document.getElementById("payBenSelect").value !== "__new__");
+    }
+
+    async function verifyAccountName() {
+      const msg = document.getElementById("nameCheckMsg");
+      try {
+        const res = await api("/api/payments/verify-account", {
+          method: "POST",
+          body: JSON.stringify({
+            account_number: document.getElementById("newBenAcct").value.trim(),
+            name: document.getElementById("newBenName").value.trim()
+          })
+        });
+        msg.style.color = res.match ? "var(--ok)" : "var(--warn)";
+        msg.textContent = (res.registered_name ? res.registered_name + " — " : "") + res.message;
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function deleteBen(id) {
+      await api(`/api/payments/beneficiaries/${id}`, { method: "DELETE" });
+      await refreshDashboard();
+    }
+
+    function getPayPayload() {
+      const sel = document.getElementById("payBenSelect").value;
+      const p = {
+        from_account_id: Number(document.getElementById("payFromAccount").value),
+        kind: "person",
+        amount: Number(document.getElementById("payAmount").value),
+        narration: document.getElementById("payNarration").value.trim(),
+        urgent: document.getElementById("payUrgent").checked
+      };
+      if (sel !== "__new__") {
+        p.beneficiary_id = Number(sel);
+      } else {
+        p.beneficiary_account = document.getElementById("newBenAcct").value.trim();
+        p.beneficiary_name = document.getElementById("newBenName").value.trim();
+        p.beneficiary_bank = document.getElementById("newBenBank").value.trim();
+        p.save_beneficiary = document.getElementById("saveBenCheck").checked;
+      }
+      return p;
+    }
+
+    async function reviewPayment() {
+      const box = document.getElementById("reviewResult");
+      const msg = document.getElementById("payMsg");
+      msg.textContent = "";
+      try {
+        const res = await api("/api/payments/review", { method: "POST", body: JSON.stringify(getPayPayload()) });
+        const cls = res.risk.level === "stop" ? "err" : (res.risk.level === "caution" ? "warn" : "ok");
+        box.classList.remove("hidden");
+        box.innerHTML = `
+          <div><b>To:</b> ${res.to.name} (${res.to.account_number})</div>
+          <div><b>Amount:</b> ₦${Number(res.amount).toLocaleString()} · <b>Fee:</b> ₦${Number(res.fee).toFixed(2)}</div>
+          <div style="margin-top:4px;"><b>Risk:</b> <span class="pill ${cls}">${res.risk.level.toUpperCase()}</span></div>
+          ${res.risk.warnings.map(w => `<div style="color:var(--warn); font-size:12px; margin-top:4px;">• ${w}</div>`).join("")}
+          <button class="btn teal" onclick="initiatePayment()">Continue to Simulated Bank</button>
+        `;
+      } catch (e) {
+        box.classList.add("hidden");
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function initiatePayment() {
+      const msg = document.getElementById("payMsg");
+      try {
+        const res = await api("/api/payments/initiate", { method: "POST", body: JSON.stringify(getPayPayload()) });
+        document.getElementById("reviewResult").classList.add("hidden");
+        await loadPayments();
+        openBankModal(res.payment.reference, `${res.bank_session.bank_name} · ${res.payment.formatted_amount}`);
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function initiateOwn() {
+      const msg = document.getElementById("ownMsg");
+      msg.textContent = "";
+      try {
+        const res = await api("/api/payments/initiate", {
+          method: "POST",
+          body: JSON.stringify({
+            kind: "own",
+            from_account_id: Number(document.getElementById("ownFrom").value),
+            dest_account_id: Number(document.getElementById("ownTo").value),
+            amount: Number(document.getElementById("ownAmount").value)
+          })
+        });
+        await loadPayments();
+        openBankModal(res.payment.reference, `Own Transfer · ${res.payment.formatted_amount}`);
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    function openBankModal(ref, sub) {
+      activePayRef = ref;
+      document.getElementById("authModalTitle").textContent = "Authorise " + ref;
+      document.getElementById("authModalSub").textContent = sub;
+      document.getElementById("bankAuthMsg").textContent = "";
+      document.getElementById("bankAuthModal").classList.remove("hidden");
+    }
+
+    function closeBankModal() {
+      document.getElementById("bankAuthModal").classList.add("hidden");
+    }
+
+    async function authorisePayment() {
+      const msg = document.getElementById("bankAuthMsg");
+      try {
+        const res = await api(`/api/payments/${activePayRef}/authorise`, {
+          method: "POST",
+          body: JSON.stringify({ code: document.getElementById("bankCodeInput").value.trim() })
+        });
+        msg.style.color = res.success ? "var(--ok)" : "var(--err)";
+        msg.textContent = res.message;
+        await refreshDashboard();
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+        await loadPayments();
+      }
+    }
+
+    async function declinePayment() {
+      const msg = document.getElementById("bankAuthMsg");
+      try {
+        const res = await api(`/api/payments/${activePayRef}/decline`, { method: "POST" });
+        msg.style.color = "var(--warn)";
+        msg.textContent = res.message;
+        await refreshDashboard();
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function cancelPayment(ref) {
+      await api(`/api/payments/${ref}/cancel`, { method: "POST" });
+      await refreshDashboard();
+    }
+
+    async function loadPayments() {
+      const items = await api("/api/payments");
+      document.getElementById("paymentsHistoryList").innerHTML = items.length
+        ? items.map(p => `
+            <div class="item-row">
+              <div>
+                <b>${p.reference}</b> · ${p.beneficiary_name}<br>
+                <span class="sub">${p.formatted_amount} · ${p.status}${p.reason ? " (" + p.reason + ")" : ""}</span>
+              </div>
+              <div>
+                ${p.can_resume ? `<button class="btn warn sm" onclick="openBankModal('${p.reference}','${p.beneficiary_name} · ${p.formatted_amount}')">Resume</button>` : ""}
+                ${p.can_resume ? `<button class="btn sec sm" onclick="cancelPayment('${p.reference}')">Cancel</button>` : ""}
+              </div>
+            </div>
+          `).join("")
+        : `<p class="sub">No payments yet.</p>`;
+    }
+
+    function renderUtilInputs() {
+      if (!catalog) return;
+      const t = document.getElementById("utilType").value;
+      const box = document.getElementById("utilInputs");
+      const nets = catalog.networks.map(n => `<option value="${n}">${n}</option>`).join("");
+      if (t === "airtime") {
+        box.innerHTML = `<label>Network</label><select id="uNet">${nets}</select><label>Phone (11 digits)</label><input id="uPhone" value="08012345678"/><label>Amount</label><input id="uAmt" type="number" value="500"/>`;
+      } else if (t === "data") {
+        const b = Object.entries(catalog.data_bundles).map(([k, v]) => `<option value="${k}">${k} (₦${v})</option>`).join("");
+        box.innerHTML = `<label>Network</label><select id="uNet">${nets}</select><label>Phone (11 digits)</label><input id="uPhone" value="08012345678"/><label>Bundle</label><select id="uBundle">${b}</select>`;
+      } else if (t === "electricity") {
+        const m = catalog.meter_types.map(x => `<option value="${x}">${x}</option>`).join("");
+        box.innerHTML = `<label>Meter Type</label><select id="uMeterType">${m}</select><label>Meter Number (11-13 digits)</label><input id="uMeter" value="12345678901"/><label>Amount</label><input id="uAmt" type="number" value="5000"/>`;
+      } else {
+        const p = Object.entries(catalog.tv_plans).map(([k, v]) => `<option value="${k}">${k} (₦${v})</option>`).join("");
+        box.innerHTML = `<label>TV Plan</label><select id="uPlan">${p}</select><label>Decoder Number (10 digits)</label><input id="uDecoder" value="1234567890"/>`;
+      }
+    }
+
+    async function buyUtility() {
+      const t = document.getElementById("utilType").value;
+      const payload = {
+        type: t,
+        account_id: Number(document.getElementById("utilAccount").value),
+        pin: document.getElementById("utilPin").value.trim()
+      };
+      if (t === "airtime") {
+        payload.network = document.getElementById("uNet").value;
+        payload.phone = document.getElementById("uPhone").value.trim();
+        payload.amount = Number(document.getElementById("uAmt").value);
+      } else if (t === "data") {
+        payload.network = document.getElementById("uNet").value;
+        payload.phone = document.getElementById("uPhone").value.trim();
+        payload.bundle = document.getElementById("uBundle").value;
+      } else if (t === "electricity") {
+        payload.meter_type = document.getElementById("uMeterType").value;
+        payload.meter_number = document.getElementById("uMeter").value.trim();
+        payload.amount = Number(document.getElementById("uAmt").value);
+      } else {
+        payload.plan = document.getElementById("uPlan").value;
+        payload.decoder_number = document.getElementById("uDecoder").value.trim();
+      }
+      const msg = document.getElementById("utilMsg");
+      try {
+        const res = await api("/api/utilities/purchase", { method: "POST", body: JSON.stringify(payload) });
+        msg.style.color = "var(--ok)";
+        msg.textContent = res.message + (res.purchase.token ? " Token: " + res.purchase.token : "");
+        await refreshDashboard();
+      } catch (e) {
+        msg.style.color = "var(--err)";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function loadUtilities() {
+      const items = await api("/api/utilities/history?limit=5");
+      document.getElementById("utilHistoryList").innerHTML = items.length
+        ? items.map(u => `<div class="item-row"><div><b>${u.item}</b><br><span class="sub">${u.target}${u.token ? " · Token: " + u.token : ""}</span></div><div><b>${u.formatted_amount}</b></div></div>`).join("")
+        : `<p class="sub">No utility purchases yet.</p>`;
+    }
+
+    // Init
+    getDeviceId();
+    checkDeviceStatus();
+  </script>
+</body>
+</html>
+
