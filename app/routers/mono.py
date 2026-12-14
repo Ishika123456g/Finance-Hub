@@ -9,6 +9,7 @@ Handles:
 """
 
 import hmac
+import re
 import uuid
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
@@ -59,7 +60,7 @@ class LinkRequest(BaseModel):
 
 
 class MonoInitiateRequest(BaseModel):
-    redirect_url: str = "https://828consultltd.com"
+    redirect_url: str = "https://828consultltd.com/mono-callback"
 
 
 class DirectPayInitiateRequest(BaseModel):
@@ -143,7 +144,7 @@ def initiate_mono_connect(
     Initiate a Mono Connect session for the authenticated user via POST /v2/accounts/initiate.
     Returns `mono_url` and session metadata for WebView / browser linking.
     """
-    redirect_url = payload.redirect_url if payload else "https://828consultltd.com"
+    redirect_url = payload.redirect_url if payload else "https://828consultltd.com/mono-callback"
     customer_name = current_user.full_name or (
         current_user.email.split("@")[0] if current_user.email else f"User {current_user.id}"
     )
@@ -905,11 +906,12 @@ def verify_mono_directpay(
 async def mono_webhook(
     request: Request,
     db: Session = Depends(get_db),
+    client: MonoClient = Depends(MonoClient),
     mono_webhook_secret: Optional[str] = Header(None, alias="mono-webhook-secret"),
 ):
     """
     Receive and process Mono Sandbox/Live webhook events.
-    Handles account updates, reauthorisation notices, unlinks, and DirectPay events.
+    Handles account_connected, account_updated, reauthorisation_required, account_unlinked, and DirectPay events.
     """
     if settings.MONO_WEBHOOK_SECRET:
         if not mono_webhook_secret or not hmac.compare_digest(
@@ -927,7 +929,57 @@ async def mono_webhook(
     account_info = data.get("account", {}) if isinstance(data.get("account"), dict) else {}
     mono_account_id = account_info.get("_id") or account_info.get("id") or data.get("id")
 
-    if event == "mono.events.account_updated" and mono_account_id:
+    if event == "mono.events.account_connected" and mono_account_id:
+        meta = data.get("meta", {}) if isinstance(data.get("meta"), dict) else {}
+        ref = str(meta.get("ref") or "")
+        match = re.match(r"^fh_u(\d+)_", ref)
+        target_user_id = int(match.group(1)) if match else None
+        user = db.query(User).filter(User.id == target_user_id).first() if target_user_id else None
+
+        if user:
+            acc_details = account_info
+            try:
+                fetched = client.get_account(mono_account_id)
+                if isinstance(fetched, dict):
+                    acc_details = fetched.get("account", fetched) or account_info
+            except Exception:
+                pass
+
+            institution = acc_details.get("institution", {})
+            bank_name = institution.get("name") if isinstance(institution, dict) else None
+            bank_code = institution.get("bankCode") if isinstance(institution, dict) else None
+            raw_bal = acc_details.get("balance", 0)
+            balance = float(raw_bal) / 100.0 if raw_bal else 0.0
+
+            existing = db.query(UserBankAccount).filter(
+                UserBankAccount.mono_account_id == mono_account_id
+            ).first()
+            if existing:
+                existing.user_id = user.id
+                existing.account_name = acc_details.get("name") or existing.account_name
+                existing.account_number = acc_details.get("accountNumber") or existing.account_number
+                existing.bank_name = bank_name or existing.bank_name
+                existing.bank_code = bank_code or existing.bank_code
+                existing.balance = balance
+                existing.currency = acc_details.get("currency") or existing.currency or "NGN"
+                existing.is_active = True
+            else:
+                db.add(UserBankAccount(
+                    user_id=user.id,
+                    mono_account_id=mono_account_id,
+                    account_name=acc_details.get("name") or user.full_name,
+                    account_number=acc_details.get("accountNumber"),
+                    bank_name=bank_name,
+                    bank_code=bank_code,
+                    account_type=acc_details.get("type") or "savings",
+                    currency=acc_details.get("currency") or "NGN",
+                    balance=balance,
+                    bvn=acc_details.get("bvn"),
+                    is_active=True,
+                ))
+            db.commit()
+
+    elif event == "mono.events.account_updated" and mono_account_id:
         acc_rec = db.query(UserBankAccount).filter(UserBankAccount.mono_account_id == mono_account_id).first()
         if acc_rec:
             raw_bal = account_info.get("balance")

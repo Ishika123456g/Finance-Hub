@@ -20,7 +20,7 @@ def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    """
+    """ 
     Validate Bearer JWT token and return the authenticated User.
     - Returns 401 if token is missing, invalid, expired, or user not found.
     - Returns 403 if the user account is inactive.

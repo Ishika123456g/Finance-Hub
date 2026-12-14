@@ -251,3 +251,52 @@ def test_authenticated_initiate_exchange_and_accounts(client):
     ref_res = test_client.get("/api/accounts?refresh=true", headers=headers)
     assert ref_res.status_code == 200
     assert ref_res.json()["total_balance"] == 1250.0
+
+
+def test_webhook_account_connected_and_callback_page(client, monkeypatch):
+    test_client, mock_mono = client
+    monkeypatch.setattr(settings, "MONO_WEBHOOK_SECRET", "sec_test_conn")
+
+    db = TestingSession()
+    user = User(email="conn_wh@828consultltd.com", hashed_password="pw", full_name="Conn User", is_active=True)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    user_id = user.id
+    db.close()
+
+    mock_mono.get_account.return_value = {
+        "account": {
+            "name": "Conn User",
+            "accountNumber": "4455667788",
+            "balance": 350000,
+            "currency": "NGN",
+            "institution": {"name": "Access Bank", "bankCode": "044"},
+        }
+    }
+
+    res = test_client.post(
+        "/api/mono/webhook",
+        json={
+            "event": "mono.events.account_connected",
+            "data": {
+                "account": {"_id": "mono_conn_acc_1"},
+                "meta": {"ref": f"fh_u{user_id}_abcd1234"},
+            },
+        },
+        headers={"mono-webhook-secret": "sec_test_conn"},
+    )
+    assert res.status_code == 200
+
+    db = TestingSession()
+    saved = db.query(UserBankAccount).filter(UserBankAccount.mono_account_id == "mono_conn_acc_1").first()
+    assert saved is not None
+    assert saved.user_id == user_id
+    assert saved.bank_name == "Access Bank"
+    assert saved.account_number == "4455667788"
+    assert saved.balance == 3500.0
+    db.close()
+
+    cb = test_client.get("/mono-callback?status=linked&reason=account_linked")
+    assert cb.status_code == 200
+    assert "Bank Linked Successfully" in cb.text

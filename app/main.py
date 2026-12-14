@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles 
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, EmailStr
     
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -126,6 +126,42 @@ def serve_pay_demo():
 def serve_app_demo():
     """Serves the End-to-End Mobile App Simulator & API Reference page."""
     return FileResponse(str(FRONTEND_DIR / "app-demo.html"))
+
+
+@app.get("/mono-callback", include_in_schema=False)
+def serve_mono_callback(status: str = "linked", reason: str = ""):
+    """Clean WebView callback page after Mono Connect redirect."""
+    is_ok = status.lower() == "linked"
+    title = "Bank Linked Successfully" if is_ok else "Bank Linking Incomplete"
+    msg = (
+        "Your bank account has been connected. You can close this window and return to the app."
+        if is_ok
+        else f"Connection status: {status} {reason}".strip()
+    )
+    color = "#4cc2ac" if is_ok else "#f28b82"
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{title} · FinanceHub</title>
+  <style>
+    body {{ margin:0; font-family: -apple-system, sans-serif; background:#0e1514; color:#e6efed; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; text-align:center; }}
+    .card {{ background:#162120; border:1px solid #223230; border-radius:16px; padding:32px 24px; max-width:380px; width:100%; }}
+    .badge {{ display:inline-block; padding:6px 14px; border-radius:999px; font-size:12px; font-weight:600; color:{color}; border:1px solid {color}; margin-bottom:16px; }}
+    h1 {{ font-size:20px; margin:0 0 10px; }}
+    p {{ font-size:14px; color:#97a8a4; line-height:1.5; margin:0; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">{status.upper()}</div>
+    <h1>{title}</h1>
+    <p>{msg}</p>
+  </div>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
 
 
 
