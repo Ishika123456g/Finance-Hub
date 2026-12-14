@@ -71,12 +71,138 @@ class MonoClient:
             resp.raise_for_status()
             return resp.json()
 
-    def create_link(self, name: str, email: str) -> Dict[str, Any]:
+    def unlink_account(self, account_id: str) -> Dict[str, Any]:
         """
-        Helper for legacy link-based initialization.
+        Revoke consent and unlink a connected bank account on Mono.
         """
-        return {
-            "token": f"sandbox_token_{email}",
-            "link_id": f"sandbox_link_{email}",
-            "public_key": settings.MONO_PUBLIC_KEY,
+        url = f"{self.base_url}/v2/accounts/{account_id}/unlink"
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, headers=self.headers)
+            resp.raise_for_status()
+            return resp.json()
+
+    def sync_account(self, account_id: str) -> Dict[str, Any]:
+        """
+        Trigger a manual data sync for a linked Mono account to pull fresh balance & transactions.
+        """
+        url = f"{self.base_url}/v2/accounts/{account_id}/sync"
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, headers=self.headers)
+            resp.raise_for_status()
+            return resp.json()
+
+    def reauthorise_account(self, account_id: str) -> Dict[str, Any]:
+        """
+        Generate a reauthorisation token so the user can re-authenticate an expired Mono account.
+        """
+        url = f"{self.base_url}/v2/accounts/{account_id}/reauthorise"
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, headers=self.headers)
+            resp.raise_for_status()
+            return resp.json()
+
+    def lookup_account(self, account_number: str, bank_code: str) -> Dict[str, Any]:
+        """
+        Verify a Nigerian bank account number and resolve account holder name via Mono Lookup.
+        """
+        url = f"{self.base_url}/v2/lookup/account-number"
+        payload = {"account_number": account_number, "bank_code": bank_code}
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, headers=self.headers, json=payload)
+            if resp.status_code == 404:
+                url_v1 = f"{self.base_url}/v1/lookup/account"
+                resp = client.post(url_v1, headers=self.headers, json=payload)
+            resp.raise_for_status()
+            return resp.json()
+
+    def initiate_directpay(
+        self,
+        amount_kobo: int,
+        reference: str,
+        description: str,
+        redirect_url: str,
+        customer: Dict[str, Any],
+        account_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Initiate a Mono DirectPay one-time payment session.
+        """
+        url = f"{self.base_url}/v2/payments/initiate"
+        payload: Dict[str, Any] = {
+            "amount": amount_kobo,
+            "type": "onetime-debit",
+            "method": "account",
+            "reference": reference,
+            "description": description,
+            "redirect_url": redirect_url,
+            "customer": customer,
         }
+        if account_id:
+            payload["account"] = account_id
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, headers=self.headers, json=payload)
+            resp.raise_for_status()
+            return resp.json()
+
+    def verify_directpay(self, reference: str) -> Dict[str, Any]:
+        """
+        Verify the status of a Mono DirectPay payment by reference.
+        """
+        url = f"{self.base_url}/v2/payments/verify"
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, headers=self.headers, json={"reference": reference})
+            resp.raise_for_status()
+            return resp.json()
+
+    def initiate_connect(
+        self,
+        name: str,
+        email: str,
+        redirect_url: str = "https://828consultltd.com",
+        ref: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Initiate a Mono Connect session via POST /v2/accounts/initiate and return mono_url/session.
+        """
+        url = f"{self.base_url}/v2/accounts/initiate"
+        payload = {
+            "customer": {"name": name, "email": email},
+            "meta": {"ref": ref or f"fh_{email}"},
+            "scope": "auth",
+            "redirect_url": redirect_url,
+        }
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, headers=self.headers, json=payload)
+            resp.raise_for_status()
+            return resp.json()
+
+    def create_link(
+        self,
+        name: str,
+        email: str,
+        redirect_url: str = "https://828consultltd.com",
+    ) -> Dict[str, Any]:
+        """
+        Initiate a Mono Connect link session via v2/accounts/initiate, with sandbox fallback.
+        """
+        url = f"{self.base_url}/v2/accounts/initiate"
+        payload = {
+            "customer": {"name": name, "email": email},
+            "meta": {"ref": f"fh_{email}"},
+            "scope": "auth",
+            "redirect_url": redirect_url,
+        }
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                resp = client.post(url, headers=self.headers, json=payload)
+                resp.raise_for_status()
+                data = resp.json()
+                data["public_key"] = settings.MONO_PUBLIC_KEY
+                return data
+        except Exception:
+            return {
+                "token": f"sandbox_token_{email}",
+                "link_id": f"sandbox_link_{email}",
+                "public_key": settings.MONO_PUBLIC_KEY,
+                "redirect_url": redirect_url,
+            }

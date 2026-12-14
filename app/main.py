@@ -141,6 +141,7 @@ from app.routers import (
     public_consent_router,
     user_institution_router,
     mono_router,
+    accounts_router,
     payment_router,
     utility_router,
 )   
@@ -156,6 +157,7 @@ app.include_router(consent_router)
 app.include_router(public_consent_router)
 app.include_router(user_institution_router)  
 app.include_router(mono_router)
+app.include_router(accounts_router)
 app.include_router(payment_router)
 app.include_router(utility_router)
 

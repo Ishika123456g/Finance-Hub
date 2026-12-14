@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     MONO_PUBLIC_KEY: str = "test_pk_jqiidgnba6z0ripblsbd"
     MONO_SECRET_KEY: str = "test_sk_iyxs2lgi8s76w5bzb6ts"
     MONO_BASE_URL: str = "https://api.withmono.com"
+    MONO_WEBHOOK_SECRET: Optional[str] = None
 
     # Simulated Pay Demo Config
     DEMO_TRANSFER_FEE: float = 0.0
@@ -56,7 +57,12 @@ class Settings(BaseSettings):
     SESSION_SAVE_EVERY_REQUEST: bool = True
 
     # CORS
-    CORS_ORIGINS: Union[List[str], str] = ["http://localhost:8000", "http://127.0.0.1:8000"]
+    CORS_ORIGINS: Union[List[str], str] = [
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "https://828consultltd.com",
+        "https://www.828consultltd.com",
+    ]
 
     @field_validator("CORS_ORIGINS", mode="before")
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:

@@ -8,20 +8,25 @@ Handles:
 5. Real-time balance and transaction synchronization.
 """
 
+import hmac
+import uuid
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 import httpx
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.models.consent import Consent
 from app.models.user import User
 from app.models.user_bank_account import UserBankAccount
 from app.models.transfer import Transfer
 from app.services.mono_service import MonoClient
  
 router = APIRouter(prefix="/api/mono", tags=["Mono (Sandbox)"])
+accounts_router = APIRouter(prefix="/api/accounts", tags=["Accounts"])
 
 
 # ---------------------------------------------------------------------------
@@ -50,6 +55,20 @@ class ManualLinkRequest(BaseModel):
 class LinkRequest(BaseModel):
     name: str
     email: EmailStr
+    redirect_url: str = "https://828consultltd.com"
+
+
+class MonoInitiateRequest(BaseModel):
+    redirect_url: str = "https://828consultltd.com"
+
+
+class DirectPayInitiateRequest(BaseModel):
+    amount: float
+    description: str = "FinanceHub Payment"
+    reference: Optional[str] = None
+    redirect_url: str = "https://828consultltd.com/payment-callback"
+    account_id: Optional[str] = None
+    user_id: Optional[int] = None
 
 
 DEFAULT_DEMO_BALANCES: Dict[str, float] = {
@@ -114,10 +133,56 @@ def get_public_key():
     }
 
 
+@router.post("/initiate", response_model=Dict[str, Any])
+def initiate_mono_connect(
+    payload: Optional[MonoInitiateRequest] = None,
+    current_user: User = Depends(get_current_user),
+    client: MonoClient = Depends(MonoClient),
+):
+    """
+    Initiate a Mono Connect session for the authenticated user via POST /v2/accounts/initiate.
+    Returns `mono_url` and session metadata for WebView / browser linking.
+    """
+    redirect_url = payload.redirect_url if payload else "https://828consultltd.com"
+    customer_name = current_user.full_name or (
+        current_user.email.split("@")[0] if current_user.email else f"User {current_user.id}"
+    )
+    customer_email = current_user.email or f"user{current_user.id}@828consultltd.com"
+    ref = f"fh_u{current_user.id}_{uuid.uuid4().hex[:8]}"
+
+    try:
+        resp = client.initiate_connect(
+            name=customer_name,
+            email=customer_email,
+            redirect_url=redirect_url,
+            ref=ref,
+        )
+        data = resp.get("data", resp) if isinstance(resp, dict) else {}
+        return {
+            "status": "success",
+            "mono_url": data.get("mono_url") or resp.get("mono_url"),
+            "session_id": data.get("id") or resp.get("id"),
+            "ref": ref,
+            "public_key": settings.MONO_PUBLIC_KEY,
+            "raw": resp,
+        }
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=exc.response.status_code,
+            detail=f"Mono initiate error: {exc.response.text}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to initiate Mono Connect: {str(exc)}",
+        )
+
+
 @router.post("/auth", response_model=Dict[str, Any])
 @router.post("/exchange-token", response_model=Dict[str, Any])
 def exchange_auth_code(
     payload: ExchangeCodeRequest,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     client: MonoClient = Depends(MonoClient),
 ):
@@ -168,14 +233,8 @@ def exchange_auth_code(
     balance = float(raw_bal) / 100.0 if raw_bal else 0.0
     bvn = acc.get("bvn")
 
-    # 3. Determine target User in PostgreSQL
-    target_user_id = payload.user_id or payload.customer_id
-    user = None
-    if target_user_id: 
-        user = db.query(User).filter(User.id == target_user_id).first()
-    if not user:
-        # Default to first active user so test calls persist successfully
-        user = db.query(User).first()
+    # 3. Use authenticated user from JWT token
+    user = current_user
 
     saved_account = None
     if user:
@@ -213,13 +272,13 @@ def exchange_auth_code(
             new_acc = UserBankAccount(
                 user_id=user.id,
                 mono_account_id=account_id,
-                account_name=account_name or user.full_name or "Bank Customer",
-                account_number=account_number or "0123456789",
-                bank_name=bank_name or "Guaranty Trust Bank (GTBank)",
-                bank_code=bank_code or "058",
+                account_name=account_name or user.full_name,
+                account_number=account_number,
+                bank_name=bank_name,
+                bank_code=bank_code,
                 account_type=account_type or "savings",
                 currency=currency or "NGN",
-                balance=balance or 450000.0,
+                balance=balance,
                 bvn=bvn,
                 is_active=True,
             )
@@ -347,56 +406,6 @@ def get_user_linked_bank_accounts(
     }
 
 
-def seed_default_user_bank_accounts_if_empty(db: Session):
-    """Seed initial sample bank accounts only if an active user exists in DB."""
-    if db.query(UserBankAccount).count() == 0:
-        user = db.query(User).filter(User.is_active == True).order_by(User.id.asc()).first()
-        if not user:
-            return
-
-        sample_accounts = [
-            {
-                "user_id": user.id,
-                "mono_account_id": "mono_sandbox_gtb_6789",
-                "bank_name": "Guaranty Trust Bank (GTBank)",
-                "bank_code": "058",
-                "account_name": user.full_name or "Rahul Kumar",
-                "account_number": "0123456789",
-                "account_type": "savings",
-                "balance": 450000.00,
-                "currency": "NGN",
-                "is_active": True,
-            },
-            {
-                "user_id": user.id,
-                "mono_account_id": "mono_sandbox_acc_3210",
-                "bank_name": "Access Bank",
-                "bank_code": "044",
-                "account_name": user.full_name or "Rahul Kumar",
-                "account_number": "0987653210",
-                "account_type": "savings",
-                "balance": 125000.00,
-                "currency": "NGN",
-                "is_active": True,
-            },
-            {
-                "user_id": user.id,
-                "mono_account_id": "mono_sandbox_uba_9900",
-                "bank_name": "United Bank for Africa (UBA)",
-                "bank_code": "033",
-                "account_name": user.full_name or "Rahul Kumar",
-                "account_number": "0554439900",
-                "account_type": "savings",
-                "balance": 210000.00,
-                "currency": "NGN",
-                "is_active": True,
-            },
-        ]
-        for acc_data in sample_accounts:
-            db.add(UserBankAccount(**acc_data))
-        db.commit()
-
-
 @router.get("/linked-accounts", response_model=Dict[str, Any], summary="List All Linked User Accounts")
 def list_all_linked_user_accounts(
     user_id: Optional[int] = Query(None, description="Optional user ID to filter accounts for a specific user"),
@@ -409,7 +418,6 @@ def list_all_linked_user_accounts(
     - If user_id is omitted, returns all linked user accounts across the system.
     - Formats balances, currency symbol (₦), initials, and masked account numbers (••6789).
     """
-    seed_default_user_bank_accounts_if_empty(db)
 
     query = db.query(UserBankAccount).filter(UserBankAccount.is_active == True)
     target_user = None
@@ -610,9 +618,11 @@ def link_account_directly(
 def unlink_bank_account(
     account_id: str,
     db: Session = Depends(get_db),
+    client: MonoClient = Depends(MonoClient),
 ):
     """
-    Unlink / deactivate a bank account from PostgreSQL by Mono Account ID or Database ID.
+    Unlink / deactivate a bank account on Mono and remove it from PostgreSQL.
+    Also marks any corresponding Consent record as Withdrawn.
     """
     if account_id.isdigit():
         acc = db.query(UserBankAccount).filter(UserBankAccount.id == int(account_id)).first()
@@ -625,9 +635,34 @@ def unlink_bank_account(
             detail="Bank account not found.",
         )
 
+    mono_unlinked = False
+    if acc.mono_account_id and not acc.mono_account_id.startswith("sandbox_"):
+        try:
+            client.unlink_account(acc.mono_account_id)
+            mono_unlinked = True
+        except httpx.HTTPStatusError as exc:
+            # Proceed with local cleanup if Mono already unlinked (404)
+            if exc.response.status_code != status.HTTP_404_NOT_FOUND:
+                raise HTTPException(
+                    status_code=exc.response.status_code,
+                    detail=f"Mono unlink error: {exc.response.text}",
+                )
+        except Exception:
+            pass
+
+    # Mark matching consent as Withdrawn before deleting the bank account row
+    consent_code = f"CNS-{10000 + acc.user_id}-{acc.id}"
+    consent = db.query(Consent).filter(Consent.consent_code == consent_code).first()
+    if consent:
+        consent.status = "Withdrawn"
+
     db.delete(acc)
     db.commit()
-    return {"status": "success", "message": "Bank account unlinked successfully."}
+    return {
+        "status": "success",
+        "message": "Bank account unlinked successfully.",
+        "mono_unlinked": mono_unlinked,
+    }
 
 
 @router.get("/accounts/{account_id}", response_model=Dict[str, Any])
@@ -729,12 +764,266 @@ def create_mono_link(
     client: MonoClient = Depends(MonoClient),
 ):
     """
-    Helper to initiate link sessions (legacy).
+    Initiate a Mono Connect link session for web/mobile.
     """
-    try: 
-        return client.create_link(name=payload.name, email=payload.email)
+    try:
+        return client.create_link(
+            name=payload.name,
+            email=payload.email,
+            redirect_url=payload.redirect_url,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(exc),
         )
+
+
+@router.post("/accounts/{account_id}/sync", response_model=Dict[str, Any])
+def sync_mono_account(
+    account_id: str,
+    db: Session = Depends(get_db),
+    client: MonoClient = Depends(MonoClient),
+):
+    """
+    Trigger a manual Mono data sync and refresh the stored account balance.
+    """
+    try:
+        sync_resp = client.sync_account(account_id)
+        acc_data = client.get_account(account_id)
+        acc_rec = db.query(UserBankAccount).filter(UserBankAccount.mono_account_id == account_id).first()
+        if acc_rec:
+            acc_info = acc_data.get("account", acc_data) if isinstance(acc_data, dict) else {}
+            raw_bal = acc_info.get("balance")
+            if raw_bal is not None:
+                acc_rec.balance = float(raw_bal) / 100.0
+                db.commit()
+        return {"status": "success", "sync": sync_resp, "account": acc_data}
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=exc.response.status_code,
+            detail=f"Mono sync error: {exc.response.text}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to sync Mono account: {str(exc)}",
+        )
+
+
+@router.post("/accounts/{account_id}/reauthorise", response_model=Dict[str, Any])
+def reauthorise_mono_account(
+    account_id: str,
+    client: MonoClient = Depends(MonoClient),
+):
+    """
+    Generate a reauthorisation token for an expired or reauth-required Mono account.
+    """
+    try:
+        return client.reauthorise_account(account_id)
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=exc.response.status_code,
+            detail=f"Mono reauthorise error: {exc.response.text}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to request reauthorisation: {str(exc)}",
+        )
+
+
+@router.post("/directpay/initiate", response_model=Dict[str, Any])
+def initiate_mono_directpay(
+    payload: DirectPayInitiateRequest,
+    db: Session = Depends(get_db),
+    client: MonoClient = Depends(MonoClient),
+):
+    """
+    Initiate a Mono Sandbox DirectPay payment session and return the payment link/reference.
+    """
+    if payload.amount <= 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Amount must be greater than 0.")
+
+    user = db.query(User).filter(User.id == payload.user_id).first() if payload.user_id else db.query(User).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    import uuid
+    ref = payload.reference or f"MDP-{uuid.uuid4().hex[:10].upper()}"
+    amount_kobo = int(round(payload.amount * 100))
+    customer = {
+        "name": user.full_name or "FinanceHub Customer",
+        "email": user.email or "customer@828consultltd.com",
+    }
+
+    try:
+        resp = client.initiate_directpay(
+            amount_kobo=amount_kobo,
+            reference=ref,
+            description=payload.description,
+            redirect_url=payload.redirect_url,
+            customer=customer,
+            account_id=payload.account_id,
+        )
+        return {"status": "success", "reference": ref, "mono": resp}
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=exc.response.status_code,
+            detail=f"Mono DirectPay error: {exc.response.text}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to initiate DirectPay: {str(exc)}",
+        )
+
+
+@router.get("/directpay/verify/{reference}", response_model=Dict[str, Any])
+def verify_mono_directpay(
+    reference: str,
+    client: MonoClient = Depends(MonoClient),
+):
+    """
+    Verify the status of a Mono DirectPay transaction by reference.
+    """
+    try:
+        return client.verify_directpay(reference)
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=exc.response.status_code,
+            detail=f"Mono DirectPay verify error: {exc.response.text}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to verify DirectPay: {str(exc)}",
+        )
+
+
+@router.post("/webhook", response_model=Dict[str, Any])
+async def mono_webhook(
+    request: Request,
+    db: Session = Depends(get_db),
+    mono_webhook_secret: Optional[str] = Header(None, alias="mono-webhook-secret"),
+):
+    """
+    Receive and process Mono Sandbox/Live webhook events.
+    Handles account updates, reauthorisation notices, unlinks, and DirectPay events.
+    """
+    if settings.MONO_WEBHOOK_SECRET:
+        if not mono_webhook_secret or not hmac.compare_digest(
+            mono_webhook_secret, settings.MONO_WEBHOOK_SECRET
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid Mono webhook secret.",
+            )
+
+    payload = await request.json()
+    event = payload.get("event", "")
+    data = payload.get("data", {}) if isinstance(payload.get("data"), dict) else {}
+
+    account_info = data.get("account", {}) if isinstance(data.get("account"), dict) else {}
+    mono_account_id = account_info.get("_id") or account_info.get("id") or data.get("id")
+
+    if event == "mono.events.account_updated" and mono_account_id:
+        acc_rec = db.query(UserBankAccount).filter(UserBankAccount.mono_account_id == mono_account_id).first()
+        if acc_rec:
+            raw_bal = account_info.get("balance")
+            if raw_bal is not None:
+                acc_rec.balance = float(raw_bal) / 100.0
+            db.commit()
+
+    elif event == "mono.events.reauthorisation_required" and mono_account_id:
+        acc_rec = db.query(UserBankAccount).filter(UserBankAccount.mono_account_id == mono_account_id).first()
+        if acc_rec:
+            consent_code = f"CNS-{10000 + acc_rec.user_id}-{acc_rec.id}"
+            consent = db.query(Consent).filter(Consent.consent_code == consent_code).first()
+            if consent:
+                consent.status = "Expiring"
+                db.commit()
+
+    elif event == "mono.events.account_unlinked" and mono_account_id:
+        acc_rec = db.query(UserBankAccount).filter(UserBankAccount.mono_account_id == mono_account_id).first()
+        if acc_rec:
+            acc_rec.is_active = False
+            consent_code = f"CNS-{10000 + acc_rec.user_id}-{acc_rec.id}"
+            consent = db.query(Consent).filter(Consent.consent_code == consent_code).first()
+            if consent:
+                consent.status = "Withdrawn"
+            db.commit()
+
+    elif event in ("mono.events.directpay.payment_successful", "mono.events.directpay.payment_failed"):
+        ref = data.get("reference")
+        if ref:
+            transfer = db.query(Transfer).filter(Transfer.reference == ref).first()
+            if transfer:
+                transfer.status = "SUCCESS" if event.endswith("payment_successful") else "FAILED"
+                db.commit()
+
+    return {"status": "received", "event": event}
+
+
+@accounts_router.get("", response_model=Dict[str, Any], summary="List Authenticated User Accounts")
+def list_my_accounts(
+    refresh: bool = Query(False, description="Pull live balances from Mono /v2/accounts/{id} and update DB cache"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    client: MonoClient = Depends(MonoClient),
+):
+    """
+    Authenticated endpoint for the Home screen.
+    Returns only the logged-in user's active linked bank accounts and total balance from DB cache.
+    Pass `?refresh=true` on pull-to-refresh to sync live balances from Mono.
+    """
+    accounts = (
+        db.query(UserBankAccount)
+        .filter(UserBankAccount.user_id == current_user.id, UserBankAccount.is_active == True)
+        .order_by(UserBankAccount.id.asc())
+        .all()
+    )
+
+    if refresh:
+        updated = False
+        for acc in accounts:
+            if not acc.mono_account_id or acc.mono_account_id.startswith("sandbox_"):
+                continue
+            try:
+                acc_data = client.get_account(acc.mono_account_id)
+                acc_info = acc_data.get("account", acc_data) if isinstance(acc_data, dict) else {}
+                raw_bal = acc_info.get("balance")
+                if raw_bal is not None:
+                    acc.balance = float(raw_bal) / 100.0
+                    updated = True
+            except Exception:
+                pass
+        if updated:
+            db.commit()
+
+    total_balance = sum((acc.balance or 0.0) for acc in accounts)
+    primary_currency = accounts[0].currency if accounts else "NGN"
+
+    return {
+        "user_id": current_user.id,
+        "total_balance": round(total_balance, 2),
+        "currency": primary_currency,
+        "accounts_count": len(accounts),
+        "accounts": [
+            {
+                "id": acc.id,
+                "from_account_id": acc.id,
+                "mono_account_id": acc.mono_account_id,
+                "bank_name": acc.bank_name,
+                "bank_code": acc.bank_code,
+                "account_number": acc.account_number,
+                "account_name": acc.account_name,
+                "account_type": acc.account_type,
+                "balance": acc.balance,
+                "currency": acc.currency,
+                "is_active": acc.is_active,
+                "created_at": acc.created_at.isoformat() if acc.created_at else None,
+            }
+            for acc in accounts
+        ],
+    }

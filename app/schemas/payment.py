@@ -41,6 +41,7 @@ class BeneficiaryDeleteResponse(BaseModel):
 class VerifyAccountRequest(BaseModel):
     account_number: str = Field(..., description="10-digit Nigerian bank account number")
     name: str = Field(..., min_length=1, description="Intended payee name to match")
+    bank_code: Optional[str] = Field(None, description="Optional Nigerian bank code for Mono Lookup")
 
 
 class VerifyAccountResponse(BaseModel):

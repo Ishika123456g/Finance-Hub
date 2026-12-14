@@ -344,7 +344,7 @@ def verify_account(
             detail="Account number must be exactly 10 digits.",
         )
 
-    registered_name = lookup_service.lookup(acct)
+    registered_name = lookup_service.lookup(acct, bank_code=payload.bank_code)
     if not registered_name:
         return VerifyAccountResponse(
             account_number=acct,

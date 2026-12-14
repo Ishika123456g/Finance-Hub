@@ -17,11 +17,26 @@ class SimulatedLookupService:
         "3098765432": "MUSA IBRAHIM",
     }
 
-    def lookup(self, account_number: str) -> Optional[str]:
-        """Return the simulated registered account name for a 10-digit NUBAN, or None."""
+    def lookup(self, account_number: str, bank_code: Optional[str] = None) -> Optional[str]:
+        """
+        Resolve registered account name for a 10-digit NUBAN.
+        Uses Mono Lookup API when bank_code is provided, falling back to the
+        local simulated directory for demo/offline accounts.
+        """
         if not account_number:
             return None
-        return self._DIRECTORY.get(account_number.strip())
+        acct = account_number.strip()
+        if bank_code and bank_code.strip():
+            try:
+                from app.services.mono_service import MonoClient
+                resp = MonoClient().lookup_account(acct, bank_code.strip())
+                data = resp.get("data", resp) if isinstance(resp, dict) else {}
+                name = data.get("account_name") or data.get("name")
+                if name:
+                    return str(name).strip()
+            except Exception:
+                pass
+        return self._DIRECTORY.get(acct)
 
 
 def name_match(registered: Optional[str], intended: Optional[str]) -> bool:
