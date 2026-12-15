@@ -300,3 +300,56 @@ def test_webhook_account_connected_and_callback_page(client, monkeypatch):
     cb = test_client.get("/mono-callback?status=linked&reason=account_linked")
     assert cb.status_code == 200
     assert "Bank Linked Successfully" in cb.text
+
+
+def test_mono_v2_nested_payload_and_dashboard_format(client):
+    from app.core.security import create_access_token
+
+    test_client, mock_mono = client
+    db = TestingSession()
+    user = User(email="v2_zenith@828consultltd.com", hashed_password="pw", full_name="Ishika", is_active=True)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    acc = UserBankAccount(
+        user_id=user.id,
+        mono_account_id="6b20cf5a71bbbfa025ff5a69",
+        account_name="Ishika",
+        bank_name=None,
+        bank_code=None,
+        account_number=None,
+        balance=100000.0,
+        currency="NGN",
+        is_active=True,
+    )
+    db.add(acc)
+    db.commit()
+    user_id = user.id
+    db.close()
+
+    mock_mono.get_account.return_value = {
+        "status": "successful",
+        "data": {
+            "account": {
+                "id": "6b20cf5a71bbbfa025ff5a69",
+                "name": "Ishika",
+                "account_number": "1020304050",
+                "balance": 10000000,
+                "currency": "NGN",
+                "institution": {"name": "Zenith Bank", "bank_code": "057"},
+            }
+        },
+    }
+
+    headers = {"Authorization": f"Bearer {create_access_token(user_id)}"}
+    res = test_client.get("/api/accounts", headers=headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "success"
+    assert body["total_combined_balance"] == 100000.0
+    assert body["formatted_total_balance"] == "₦100,000.00"
+    assert body["accounts"][0]["bank_name"] == "Zenith Bank"
+    assert body["accounts"][0]["bank_code"] == "057"
+    assert body["accounts"][0]["account_number"] == "1020304050"
+    assert body["accounts"][0]["masked_account_number"] == "••4050"
+    assert "recent_transactions" in body

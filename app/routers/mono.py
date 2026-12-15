@@ -84,6 +84,34 @@ DEFAULT_DEMO_BALANCES: Dict[str, float] = {
 }
 
 
+def _extract_mono_account_fields(raw_data: Any) -> Dict[str, Any]:
+    """
+    Normalize Mono v1/v2 account payloads (handles both `data.account` and `account` wrappers,
+    plus snake_case `account_number`/`bank_code` and camelCase `accountNumber`/`bankCode`).
+    """
+    if not isinstance(raw_data, dict):
+        return {}
+    inner = raw_data.get("data") if isinstance(raw_data.get("data"), dict) else raw_data
+    acc = inner.get("account") if isinstance(inner.get("account"), dict) else inner
+    if not isinstance(acc, dict):
+        return {}
+
+    institution = acc.get("institution") if isinstance(acc.get("institution"), dict) else {}
+    raw_bal = acc.get("balance")
+    balance = float(raw_bal) / 100.0 if raw_bal is not None else None
+
+    return {
+        "account_name": acc.get("name") or acc.get("account_name"),
+        "account_number": acc.get("account_number") or acc.get("accountNumber"),
+        "bank_name": institution.get("name") or acc.get("bank_name"),
+        "bank_code": institution.get("bank_code") or institution.get("bankCode") or acc.get("bank_code"),
+        "account_type": acc.get("type") or acc.get("account_type") or "savings",
+        "currency": acc.get("currency") or "NGN",
+        "balance": balance,
+        "bvn": acc.get("bvn"),
+    }
+
+
 def _normalize_bank_name(name: Optional[str]) -> str:
     """Normalize bank name for duplicate comparison by removing common suffixes and punctuation."""
     if not name:
@@ -220,19 +248,15 @@ def exchange_auth_code(
     except Exception:
         pass
 
-    acc = acc_data.get("account", acc_data) if isinstance(acc_data, dict) else {}
-    account_name = acc.get("name")
-    account_number = acc.get("accountNumber")
-    institution = acc.get("institution", {})
-    bank_name = institution.get("name") if isinstance(institution, dict) else "Connected Bank"
-    bank_code = institution.get("bankCode") if isinstance(institution, dict) else None
-    account_type = acc.get("type", "savings")
-    currency = acc.get("currency", "NGN")
-
-    # In Mono, balance is usually returned in kobo (divide by 100)
-    raw_bal = acc.get("balance", 0)
-    balance = float(raw_bal) / 100.0 if raw_bal else 0.0
-    bvn = acc.get("bvn")
+    parsed = _extract_mono_account_fields(acc_data)
+    account_name = parsed.get("account_name")
+    account_number = parsed.get("account_number")
+    bank_name = parsed.get("bank_name")
+    bank_code = parsed.get("bank_code")
+    account_type = parsed.get("account_type") or "savings"
+    currency = parsed.get("currency") or "NGN"
+    balance = parsed.get("balance") if parsed.get("balance") is not None else 0.0
+    bvn = parsed.get("bvn")
 
     # 3. Use authenticated user from JWT token
     user = current_user
@@ -937,44 +961,41 @@ async def mono_webhook(
         user = db.query(User).filter(User.id == target_user_id).first() if target_user_id else None
 
         if user:
-            acc_details = account_info
+            parsed = _extract_mono_account_fields(account_info)
             try:
                 fetched = client.get_account(mono_account_id)
-                if isinstance(fetched, dict):
-                    acc_details = fetched.get("account", fetched) or account_info
+                fetched_parsed = _extract_mono_account_fields(fetched)
+                for k, v in fetched_parsed.items():
+                    if v is not None:
+                        parsed[k] = v
             except Exception:
                 pass
 
-            institution = acc_details.get("institution", {})
-            bank_name = institution.get("name") if isinstance(institution, dict) else None
-            bank_code = institution.get("bankCode") if isinstance(institution, dict) else None
-            raw_bal = acc_details.get("balance", 0)
-            balance = float(raw_bal) / 100.0 if raw_bal else 0.0
-
+            balance = parsed.get("balance") if parsed.get("balance") is not None else 0.0
             existing = db.query(UserBankAccount).filter(
                 UserBankAccount.mono_account_id == mono_account_id
             ).first()
             if existing:
                 existing.user_id = user.id
-                existing.account_name = acc_details.get("name") or existing.account_name
-                existing.account_number = acc_details.get("accountNumber") or existing.account_number
-                existing.bank_name = bank_name or existing.bank_name
-                existing.bank_code = bank_code or existing.bank_code
+                existing.account_name = parsed.get("account_name") or existing.account_name
+                existing.account_number = parsed.get("account_number") or existing.account_number
+                existing.bank_name = parsed.get("bank_name") or existing.bank_name
+                existing.bank_code = parsed.get("bank_code") or existing.bank_code
                 existing.balance = balance
-                existing.currency = acc_details.get("currency") or existing.currency or "NGN"
+                existing.currency = parsed.get("currency") or existing.currency or "NGN"
                 existing.is_active = True
             else:
                 db.add(UserBankAccount(
                     user_id=user.id,
                     mono_account_id=mono_account_id,
-                    account_name=acc_details.get("name") or user.full_name,
-                    account_number=acc_details.get("accountNumber"),
-                    bank_name=bank_name,
-                    bank_code=bank_code,
-                    account_type=acc_details.get("type") or "savings",
-                    currency=acc_details.get("currency") or "NGN",
+                    account_name=parsed.get("account_name") or user.full_name,
+                    account_number=parsed.get("account_number"),
+                    bank_name=parsed.get("bank_name"),
+                    bank_code=parsed.get("bank_code"),
+                    account_type=parsed.get("account_type") or "savings",
+                    currency=parsed.get("currency") or "NGN",
                     balance=balance,
-                    bvn=acc_details.get("bvn"),
+                    bvn=parsed.get("bvn"),
                     is_active=True,
                 ))
             db.commit()
@@ -982,9 +1003,25 @@ async def mono_webhook(
     elif event == "mono.events.account_updated" and mono_account_id:
         acc_rec = db.query(UserBankAccount).filter(UserBankAccount.mono_account_id == mono_account_id).first()
         if acc_rec:
-            raw_bal = account_info.get("balance")
-            if raw_bal is not None:
-                acc_rec.balance = float(raw_bal) / 100.0
+            parsed = _extract_mono_account_fields(account_info)
+            if not parsed.get("bank_name") or not parsed.get("account_number"):
+                try:
+                    fetched_parsed = _extract_mono_account_fields(client.get_account(mono_account_id))
+                    for k, v in fetched_parsed.items():
+                        if v is not None and not parsed.get(k):
+                            parsed[k] = v
+                except Exception:
+                    pass
+            if parsed.get("balance") is not None:
+                acc_rec.balance = parsed["balance"]
+            if parsed.get("bank_name") and not acc_rec.bank_name:
+                acc_rec.bank_name = parsed["bank_name"]
+            if parsed.get("bank_code") and not acc_rec.bank_code:
+                acc_rec.bank_code = parsed["bank_code"]
+            if parsed.get("account_number") and not acc_rec.account_number:
+                acc_rec.account_number = parsed["account_number"]
+            if parsed.get("account_name") and not acc_rec.account_name:
+                acc_rec.account_name = parsed["account_name"]
             db.commit()
 
     elif event == "mono.events.reauthorisation_required" and mono_account_id:
@@ -1036,46 +1073,118 @@ def list_my_accounts(
         .all()
     )
 
-    if refresh:
-        updated = False
-        for acc in accounts:
-            if not acc.mono_account_id or acc.mono_account_id.startswith("sandbox_"):
-                continue
-            try:
-                acc_data = client.get_account(acc.mono_account_id)
-                acc_info = acc_data.get("account", acc_data) if isinstance(acc_data, dict) else {}
-                raw_bal = acc_info.get("balance")
-                if raw_bal is not None:
-                    acc.balance = float(raw_bal) / 100.0
-                    updated = True
-            except Exception:
-                pass
-        if updated:
-            db.commit()
+    updated = False
+    for acc in accounts:
+        needs_backfill = not acc.bank_name or not acc.account_number
+        if not (refresh or needs_backfill):
+            continue
+        if not acc.mono_account_id or acc.mono_account_id.startswith("sandbox_"):
+            continue
+        try:
+            acc_data = client.get_account(acc.mono_account_id)
+            parsed = _extract_mono_account_fields(acc_data)
+            if parsed.get("balance") is not None and refresh:
+                acc.balance = parsed["balance"]
+                updated = True
+            if parsed.get("bank_name") and not acc.bank_name:
+                acc.bank_name = parsed["bank_name"]
+                updated = True
+            if parsed.get("bank_code") and not acc.bank_code:
+                acc.bank_code = parsed["bank_code"]
+                updated = True
+            if parsed.get("account_number") and not acc.account_number:
+                acc.account_number = parsed["account_number"]
+                updated = True
+            if parsed.get("account_name") and not acc.account_name:
+                acc.account_name = parsed["account_name"]
+                updated = True
+        except Exception:
+            pass
+    if updated:
+        db.commit()
 
     total_balance = sum((acc.balance or 0.0) for acc in accounts)
     primary_currency = accounts[0].currency if accounts else "NGN"
 
+    formatted_accounts = []
+    for acc in accounts:
+        holder_name = acc.account_name or current_user.full_name or "Bank Customer"
+        name_parts = holder_name.strip().split()
+        initials = "".join([part[0] for part in name_parts[:2]]).upper() if name_parts else "FH"
+
+        raw_num = acc.account_number or ""
+        last4 = raw_num[-4:] if len(raw_num) >= 4 else raw_num
+        masked_num = f"••{last4}" if last4 else "••••"
+
+        curr_symbol = "₦" if (acc.currency or "NGN") == "NGN" else "$"
+        bal = acc.balance or 0.0
+
+        formatted_accounts.append({
+            "id": acc.id,
+            "from_account_id": acc.id,
+            "user_id": acc.user_id,
+            "account_holder": holder_name,
+            "account_name": acc.account_name,
+            "initials": initials,
+            "bank_name": acc.bank_name,
+            "bank_code": acc.bank_code,
+            "account_type": acc.account_type or "savings",
+            "account_number": acc.account_number,
+            "masked_account_number": masked_num,
+            "last4": last4,
+            "balance": bal,
+            "currency": acc.currency or "NGN",
+            "currency_symbol": curr_symbol,
+            "formatted_balance": f"{curr_symbol}{bal:,.2f}",
+            "mono_account_id": acc.mono_account_id,
+            "status": "Healthy",
+            "is_active": acc.is_active,
+            "created_at": acc.created_at.isoformat() if acc.created_at else None,
+        })
+
+    transfers = (
+        db.query(Transfer)
+        .filter(Transfer.user_id == current_user.id)
+        .order_by(Transfer.id.desc())
+        .all()
+    )
+    spend_this_month = round(sum(t.amount for t in transfers), 2)
+    recent_transactions = []
+    for t in transfers:
+        ben_name = t.beneficiary_name or (t.beneficiary.name if t.beneficiary else (t.note or "Beneficiary"))
+        bank_name = t.beneficiary_bank or (t.account.bank_name if t.account else "Bank")
+        date_str = t.created_at.strftime("%d %b") if t.created_at else "Today"
+        display_title = ben_name if ben_name.lower().startswith("transfer") else f"Transfer to {ben_name}"
+        recent_transactions.append({
+            "id": t.id,
+            "reference": t.reference,
+            "title": display_title,
+            "description": t.note or display_title,
+            "beneficiary_name": ben_name,
+            "account_name": t.account.account_name if t.account else "Linked Account",
+            "bank_name": bank_name,
+            "account_meta": f"{bank_name} • {date_str}",
+            "date": date_str,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+            "amount": -round(t.amount, 2),
+            "positive_amount": round(t.amount, 2),
+            "currency": t.currency or "NGN",
+            "formatted_amount": f"-₦{t.amount:,.2f}",
+            "status": t.status or "completed",
+        })
+
     return {
+        "status": "success",
         "user_id": current_user.id,
+        "total_accounts": len(formatted_accounts),
+        "accounts_count": len(formatted_accounts),
+        "total_combined_balance": round(total_balance, 2),
         "total_balance": round(total_balance, 2),
+        "formatted_total_balance": f"₦{total_balance:,.2f}",
         "currency": primary_currency,
-        "accounts_count": len(accounts),
-        "accounts": [
-            {
-                "id": acc.id,
-                "from_account_id": acc.id,
-                "mono_account_id": acc.mono_account_id,
-                "bank_name": acc.bank_name,
-                "bank_code": acc.bank_code,
-                "account_number": acc.account_number,
-                "account_name": acc.account_name,
-                "account_type": acc.account_type,
-                "balance": acc.balance,
-                "currency": acc.currency,
-                "is_active": acc.is_active,
-                "created_at": acc.created_at.isoformat() if acc.created_at else None,
-            }
-            for acc in accounts
-        ],
+        "accounts": formatted_accounts,
+        "spend_this_month": spend_this_month,
+        "formatted_spend_this_month": f"₦{spend_this_month:,.2f}",
+        "open_disputes": 0,
+        "recent_transactions": recent_transactions,
     }
