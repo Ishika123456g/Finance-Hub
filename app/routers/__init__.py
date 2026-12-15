@@ -17,6 +17,8 @@ from app.routers.consent import (
     public_admin_router as public_consent_router,
 )
 from app.routers.mono import router as mono_router, accounts_router
+from app.routers.activity import router as activity_router, transactions_router
+from app.routers.insights import router as insights_router
 from app.routers.payment import router as payment_router
 from app.routers.utility import router as utility_router
 
@@ -31,6 +33,9 @@ __all__ = [
     "user_institution_router",
     "mono_router",
     "accounts_router",
+    "activity_router",
+    "transactions_router",
+    "insights_router",
     "payment_router",
     "utility_router",
 ]

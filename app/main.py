@@ -178,6 +178,9 @@ from app.routers import (
     user_institution_router,
     mono_router,
     accounts_router,
+    activity_router,
+    transactions_router,
+    insights_router,
     payment_router,
     utility_router,
 )   
@@ -194,6 +197,9 @@ app.include_router(public_consent_router)
 app.include_router(user_institution_router)  
 app.include_router(mono_router)
 app.include_router(accounts_router)
+app.include_router(activity_router)
+app.include_router(transactions_router)
+app.include_router(insights_router)
 app.include_router(payment_router)
 app.include_router(utility_router)
 

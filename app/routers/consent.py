@@ -29,7 +29,7 @@ DEFAULT_SAMPLE_CONSENTS = [
         "status": "Expiring",
     },
     {
-        "consent_code": "CNS-10232",
+        "consent_code": "CNS-10232", 
         "customer_name": "Adewale Afolabi",
         "institution_name": "Access Bank",
         "scope": "Accounts, balances, transactions",

@@ -18,7 +18,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db),  
 ) -> User:
     """ 
     Validate Bearer JWT token and return the authenticated User.
