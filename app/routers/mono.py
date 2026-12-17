@@ -1197,6 +1197,4 @@ def list_my_accounts(
         "recent_transactions": recent_transactions,
         "spending_by_category": insights_data["spending_mix"]["categories"],
         "spending_mix": insights_data["spending_mix"],
-        "spend_trend": insights_data["spend_trend"],
-        "insights_summary": insights_data["summary"],
     }

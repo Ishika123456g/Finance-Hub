@@ -355,5 +355,5 @@ def test_mono_v2_nested_payload_and_dashboard_format(client):
     assert "recent_transactions" in body
     assert "spending_by_category" in body
     assert "spending_mix" in body
-    assert "spend_trend" in body
-    assert "insights_summary" in body
+    assert "spend_trend" not in body
+    assert "insights_summary" not in body
