@@ -35,22 +35,21 @@ def _last_n_months(now: datetime, count: int) -> List[Tuple[int, int, str]]:
     return result
 
 
-@router.get("", response_model=Dict[str, Any], summary="Get Financial Insights")
-def get_insights(
-    months: int = Query(6, ge=1, le=12, description="Number of months for spend trend"),
-    account_id: Optional[int] = Query(None, description="Optional linked account ID filter"),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-    client: MonoClient = Depends(MonoClient),
-):
+def compute_insights_data(
+    db: Session,
+    client: MonoClient,
+    user_id: int,
+    months: int = 6,
+    account_id: Optional[int] = None,
+) -> Dict[str, Any]:
     """
-    Compute Spending Mix (this month), Saved This Month, 6-month Spend Trend,
+    Compute Spending Mix (this month), Saved This Month, N-month Spend Trend,
     and Summary Notes from the user's linked Mono accounts and DB transfers.
     """
     all_accounts, _, items = collect_user_transactions(
         db=db,
         client=client,
-        user_id=current_user.id,
+        user_id=user_id,
         account_id=account_id,
         limit=200,
     )
@@ -152,4 +151,25 @@ def get_insights(
             "notes": notes,
         },
     }
+
+
+@router.get("", response_model=Dict[str, Any], summary="Get Financial Insights")
+def get_insights(
+    months: int = Query(6, ge=1, le=12, description="Number of months for spend trend"),
+    account_id: Optional[int] = Query(None, description="Optional linked account ID filter"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    client: MonoClient = Depends(MonoClient),
+):
+    """
+    Compute Spending Mix (this month), Saved This Month, 6-month Spend Trend,
+    and Summary Notes from the user's linked Mono accounts and DB transfers.
+    """
+    return compute_insights_data(
+        db=db,
+        client=client,
+        user_id=current_user.id,
+        months=months,
+        account_id=account_id,
+    )
 

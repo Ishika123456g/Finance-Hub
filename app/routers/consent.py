@@ -68,7 +68,7 @@ def sync_consents_from_database(db: Session):
             for item in DEFAULT_SAMPLE_CONSENTS:
                 db.add(Consent(**item))
             db.commit()
-        return
+        return 
 
     # Remove any unlinked dummy records so only real customer consents show
     db.query(Consent).filter(

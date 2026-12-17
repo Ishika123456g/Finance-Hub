@@ -353,3 +353,7 @@ def test_mono_v2_nested_payload_and_dashboard_format(client):
     assert body["accounts"][0]["account_number"] == "1020304050"
     assert body["accounts"][0]["masked_account_number"] == "••4050"
     assert "recent_transactions" in body
+    assert "spending_by_category" in body
+    assert "spending_mix" in body
+    assert "spend_trend" in body
+    assert "insights_summary" in body

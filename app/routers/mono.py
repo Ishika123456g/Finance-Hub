@@ -1173,6 +1173,14 @@ def list_my_accounts(
             "status": t.status or "completed",
         })
 
+    from app.routers.insights import compute_insights_data
+    insights_data = compute_insights_data(
+        db=db,
+        client=client,
+        user_id=current_user.id,
+        months=6,
+    )
+
     return {
         "status": "success",
         "user_id": current_user.id,
@@ -1187,4 +1195,8 @@ def list_my_accounts(
         "formatted_spend_this_month": f"₦{spend_this_month:,.2f}",
         "open_disputes": 0,
         "recent_transactions": recent_transactions,
+        "spending_by_category": insights_data["spending_mix"]["categories"],
+        "spending_mix": insights_data["spending_mix"],
+        "spend_trend": insights_data["spend_trend"],
+        "insights_summary": insights_data["summary"],
     }
